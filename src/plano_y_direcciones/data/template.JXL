@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<JOBFile jobName="NN" version="5.57" product="Survey Pro" productVersion="680" productDBVersion="" TimeStamp="Nunca" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.trimble.com/schema/JobXML/5_5 http://www.trimble.com/schema/JobXML/5_5/JobXMLSchema-5.57.xsd" >
+
+	<FieldBook>
+
+		<UnitsRecord ID="00000001" TimeStamp="2026-09-08T15:01:45">
+			<DistanceUnits>Metres</DistanceUnits>
+			<HeightUnits>Metres</HeightUnits>
+			<AngleUnits>DMSDegrees</AngleUnits>
+			<AzimuthFormat>Azimuth</AzimuthFormat>
+			<LatitudeLongitudeUnits>DMSDegrees</LatitudeLongitudeUnits>
+			<CoordinateOrder>North-East-Elevation</CoordinateOrder>
+			<TemperatureUnits>Fahrenheit</TemperatureUnits>
+			<PressureUnits>InchHg</PressureUnits>
+			<GradeUnits>Percentage</GradeUnits>
+			<AreaUnits>SquareMetres</AreaUnits>
+			<StationingFormat>1+000.0</StationingFormat>
+		</UnitsRecord>
+
+		<NoteRecord ID="00000002" TimeStamp="2026-09-08T15:01:45">
+			<Notes>
+				<Note>Creado con la versión 6.8.1.7, Nivo (E053085).</Note>
+			</Notes>
+		</NoteRecord>
+
+		<CorrectionsRecord ID="00000003" TimeStamp="2026-09-08T15:01:45">
+			<SouthAzimuth>false</SouthAzimuth>
+			<GridOrientation>IncreasingNorthEast</GridOrientation>
+			<MagneticDeclination>0.00</MagneticDeclination>
+			<Distances>GridDistance</Distances>
+			<ApplySeaLevelCorrection>false</ApplySeaLevelCorrection>
+			<NeighbourhoodAdjustment>
+				<Applied>false</Applied>
+				<WeightExponent>0.5</WeightExponent>
+			</NeighbourhoodAdjustment>
+		</CorrectionsRecord>
+
+		<ProjectionRecord ID="00000004" TimeStamp="2026-09-08T15:01:45">
+			<Projection>
+				<Type>ScaleOnly</Type>
+				<Scale>1.000000000</Scale>
+			</Projection>
+			<LocalSite>
+				<Type>Grid</Type>
+				<ProjectLocationLatitude></ProjectLocationLatitude>
+				<ProjectLocationLongitude></ProjectLocationLongitude>
+				<ProjectLocationHeight></ProjectLocationHeight>
+			</LocalSite>
+		</ProjectionRecord>
+
+		<CoordinateSystemRecord ID="00000005" TimeStamp="2026-09-08T15:01:45">
+			<SystemName></SystemName>
+			<ZoneName></ZoneName>
+			<DatumName></DatumName>
+		</CoordinateSystemRecord>
+		<StationRecord ID="0000036d" TimeStamp="2026-09-08T21:33:45">
+			<StationName>857</StationName>
+			<TheodoliteHeight>0.0000</TheodoliteHeight>
+			<RawTheodoliteHeight>
+				<MeasurementMethod>TrueHeight</MeasurementMethod>
+				<MeasuredHeight>0.0000</MeasuredHeight>
+				<HorizontalOffset>0.0000</HorizontalOffset>
+				<VerticalOffset>0.0000</VerticalOffset>
+			</RawTheodoliteHeight>
+			<InstrumentID>0000036b</InstrumentID>
+			<AtmosphereID>0000036c</AtmosphereID>
+			<NumberOfBacksightMeasurements>1</NumberOfBacksightMeasurements>
+			<NumberOfBacksightPoints>1</NumberOfBacksightPoints>
+			<ScaleFactor>1.0</ScaleFactor>
+			<ScaleType>Fixed</ScaleType>
+			<ScaleFactorStandardError></ScaleFactorStandardError>
+			<StationType>StandardResection</StationType>
+		</StationRecord>
+
+		<BackBearingRecord ID="0000036e" TimeStamp="2026-09-08T21:33:45">
+			<StationRecordID>0000036d</StationRecordID>
+			<Station>857</Station>
+			<BackSight>1</BackSight>
+			<Face1HorizontalCircle>0.000000</Face1HorizontalCircle>
+			<Face2HorizontalCircle></Face2HorizontalCircle>
+			<OrientationCorrection></OrientationCorrection>
+			<OrientationCorrectionStandardError></OrientationCorrectionStandardError>
+		</BackBearingRecord>
+
+		<TargetRecord ID="0000036f" TimeStamp="2026-09-08T21:30:04">
+			<PrismType>CustomPrism</PrismType>
+			<PrismConstant>-0.0300</PrismConstant>
+			<TargetHeight>1.6460</TargetHeight>
+			<RawTargetHeight>
+				<MeasurementMethod>TrueHeight</MeasurementMethod>
+				<MeasuredHeight>1.6460</MeasuredHeight>
+				<HorizontalOffset>0.0000</HorizontalOffset>
+				<VerticalOffset>0.0000</VerticalOffset>
+			</RawTargetHeight>
+		</TargetRecord>
+
+		<PointRecord ID="00000370" TimeStamp="2026-09-08T21:30:04">
+			<Name>1</Name>
+			<Code></Code>
+			<Method>DirectReading</Method>
+			<SurveyMethod>Fix</SurveyMethod>
+			<Classification>BackSight</Classification>
+			<Deleted>false</Deleted>
+			<Circle>
+				<HorizontalCircle>0.000000</HorizontalCircle>
+				<VerticalCircle>89.672552</VerticalCircle>
+				<EDMDistance>15.81010000000</EDMDistance>
+				<Face>Face1</Face>
+				<HorizontalCircleStandardError>0.001389</HorizontalCircleStandardError>
+				<VerticalCircleStandardError>0.001389</VerticalCircleStandardError>
+				<EDMDistanceStandardError>0.00203162020</EDMDistanceStandardError>
+			</Circle>
+			<StationID>0000036d</StationID>
+			<BackBearingID>0000036e</BackBearingID>
+			<TargetID>0000036f</TargetID>
+		</PointRecord>
+	</FieldBook>
+</JOBFile>
