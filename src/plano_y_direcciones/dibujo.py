@@ -134,12 +134,19 @@ def closure_bolitas(blq):
         return blq
     return add_las_point
 
+def _sin_coordenada(i):
+    """Registros que no se pudieron calcular (p.ej. estación sin coordenadas)."""
+    c = i.get('coordenada')
+    return i.get('tipo') == 'DirectReading' and (c is None or None in c)
+
 def dibujar(datos,nombre,dwg):
 
     pr,las,dd,_ = se_nueva_estacion(dwg,nombre)
     blq = None # MAL
 
     for i in datos:
+        if _sin_coordenada(i):
+            continue
         if i.get('tipo','Error') == 'DirectReading':
             if i.get('prisma','Error') == 'CustomPrism':
                 blq = pr(*i['coordenada'],i['nombre'],i['codigo'])
@@ -159,6 +166,8 @@ def dibujar_bolas(datos,nombre,dwg):
 
     for i in datos:
         print(i)
+        if _sin_coordenada(i):
+            continue
         if i.get('tipo','Error') == 'DirectReading':
             if i.get('prisma','Error') == 'CustomPrism':
                 blq = pr(*i['coordenada'],i['nombre'],i['codigo'])
@@ -172,51 +181,23 @@ def dibujar_bolas(datos,nombre,dwg):
 
 from itertools import chain
 
-def dibujar_fb_re(fb,re,outfile,filtro=None,dibf=dibujar,transformer=None):
+def dibujar_fb_re(fb,re,outfile,filtro=None,dibf=dibujar,transformer=None,
+                  estado_inicial=None,politica=pdco.es.POLITICA_DEFAULT):
     """
-    UNA PARTE PASA A COMPUTO REFACTOREAR!
+    Recalcula la libreta (computo.calcular_libreta, con estado dinámico)
+    y dibuja un bloque por estación. Filtro y transformer se aplican al
+    final, sobre lo ya calculado.
+
+    Devuelve el estado final ({nombre: PuntoEstado}).
     """
 
-    _get_id = lambda x: x.attrib['ID']
-    station_ids = list(map(_get_id,fb.xpath('StationRecord[@ID]')))
+    estaciones, estado = pdco.calcular_libreta(fb, re, estado_inicial, politica)
 
     dwg = iniciar_dibujo()
 
+    for s, reg_est, registros in estaciones:
 
-    _rg_gen = lambda x: pdco.generar_registro(x,fb,re)
-
-    for s in station_ids:
-        pids = fb.xpath(f'PointRecord[StationID[text()="{s}"]]/@ID')
-
-        if len(pids) == 0:
-            continue
-
-        datos = map(_rg_gen,pids)
-
-        if filtro is not None:
-            datos = filter(filtro,datos)
-
-        pointRecord = fb.xpath('.//PointRecord[@ID = "{}"]'.format(pids[0]))[0]
-        h,v,d,t,e,o = pdpa.lectura_a_hvdPkt(pointRecord)
-        e_data = pdpa.buscar_datos_estacion(e, o, fb, re)
-
-
-        nombre = fb.xpath(f'StationRecord[@ID="{s}"]/StationName/text()')[0]
-        coordenadas = e_data[0].get('ingresado',e_data[0].get('calculado',None))
-
-        registro = {'tipo':'DirectReading',
-                    'prisma':'CustomPrism',
-                    'codigo':'Estacion',
-                    'nombre':nombre,
-                    'coordenada':coordenadas
-                   }
-
-        datos = chain([registro],datos)
-
-        if transformer is not None:
-            datos = map(transformer,datos)
-
-        #print([*datos])
+        datos = pdco.aplicar_salida(reg_est, registros, filtro, transformer)
 
         blq = dibf(datos,s,dwg)
 
@@ -229,6 +210,8 @@ def dibujar_fb_re(fb,re,outfile,filtro=None,dibf=dibujar,transformer=None):
         dwg.modelspace().add_blockref(blq.name,(0,0,0))
 
     dwg.saveas(outfile)
+
+    return estado
 
 def dibujar_bolas_coords(datos,nombre,dwg):
 

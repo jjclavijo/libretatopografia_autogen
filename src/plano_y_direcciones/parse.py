@@ -87,12 +87,47 @@ def prisma_a_PkhTipo(targetRecord: Element):
 
     return constante,altura,tipo
 
-def buscar_datos_estacion(stationRecord: str, backBearing:str, fieldBook: Element, reductions: Element):
+# Orden en que se eligen las coordenadas de una estación / orientación
+# cuando hay más de una fuente:
+#   forzado     -> estado_inicial (lo pone el usuario, reemplaza todo)
+#   ingresado   -> PointRecord con Grid en el FieldBook (cargado en la estación)
+#   recalculado -> calculado por nosotros en este reprocesamiento (estado)
+#   calculado   -> Reductions del JXL (lo que calculó la colectora, puede estar viejo)
+# TODO: resección. Es el único caso en que un cálculo debería poder
+# reemplazar a un ingresado.
+PRIORIDAD = ('forzado', 'ingresado', 'recalculado', 'calculado')
+
+def coord_preferida(fuentes: dict, prioridad=PRIORIDAD, default=None):
+    """
+    Devuelve la coordenada [e,n,z] de la fuente de mayor prioridad
+    presente en `fuentes` (un dict como los que arma buscar_datos_estacion).
+    """
+    for k in prioridad:
+        if k in fuentes:
+            return fuentes[k]
+    return default
+
+def _fuentes_desde_estado(nombre, estado):
+    """
+    Del estado dinámico ({nombre: PuntoEstado}) saca las fuentes
+    disponibles para un punto. Devuelve un dict {origen: [e,n,z]}.
+    """
+    if not estado or nombre not in estado:
+        return {}
+    pe = estado[nombre]
+    return {pe.origen: list(pe.coord)}
+
+def buscar_datos_estacion(stationRecord: str, backBearing:str, fieldBook: Element, reductions: Element, estado=None):
     """
     Extrae del libro completo los datos de la estación
     a partir del ID:
 
         Coordenadas de estación y orientación, offset del limbo y altura.
+
+    `estado` (opcional) es el estado dinámico del reprocesamiento
+    ({nombre: PuntoEstado}, ver computo.py). Si el punto de estación o de
+    orientación está ahí, se agrega como fuente 'recalculado' o 'forzado'.
+    Sin estado el comportamiento es el de siempre.
     """
 
     estacion = fieldBook.find('.//StationRecord[@ID="{}"]'.format(stationRecord))
@@ -124,6 +159,8 @@ def buscar_datos_estacion(stationRecord: str, backBearing:str, fieldBook: Elemen
         z = maybe_float(pt_et,'Elevation')
         puntos['calculado'] = [e,n,z]
 
+    puntos.update(_fuentes_desde_estado(et_name, estado))
+
     maybe_or_name = orientacion.find('.//BackSight')
     or_name = None if maybe_or_name is None else maybe_or_name.text
 
@@ -154,6 +191,8 @@ def buscar_datos_estacion(stationRecord: str, backBearing:str, fieldBook: Elemen
         z = maybe_float(pt_or,'Elevation')
         puntos_or['calculado'] = [e,n,z]
 
+    puntos_or.update(_fuentes_desde_estado(or_name, estado))
+
     angol = maybe_float(orientacion,"Face1HorizontalCircle")
 
     altura = maybe_float(estacion,"TheodoliteHeight")
@@ -171,15 +210,15 @@ def calcular_asol(estacion,orientacion,angol,*_):
     ox : float = 0
     oy : float = 0
 
-    if 'calculado' in estacion:
-        ex,ey,_ = estacion['calculado']
-    elif 'ingresado' in estacion:
-        ex,ey,_ = estacion['ingresado']
+    # Misma prioridad que se usa para la coordenada de la estación
+    # (antes acá se priorizaba 'calculado' y allá 'ingresado').
+    c_est = coord_preferida(estacion)
+    if c_est is not None:
+        ex,ey,_ = c_est
 
-    if 'calculado' in orientacion:
-        ox,oy,_ = orientacion['calculado']
-    elif 'ingresado' in orientacion:
-        ox,oy,_ = orientacion['ingresado']
+    c_or = coord_preferida(orientacion)
+    if c_or is not None:
+        ox,oy,_ = c_or
     elif 'azimuth' in orientacion:
         az,*_ = orientacion['azimuth']
         return az - angol

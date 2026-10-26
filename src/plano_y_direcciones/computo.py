@@ -1,9 +1,11 @@
 from plano_y_direcciones import parse as pa
 from plano_y_direcciones import topo as to
+from plano_y_direcciones import estado as es
 from math import radians
 from itertools import chain
+import warnings
 
-def calcular_registro(id,fb,re):
+def calcular_registro(id,fb,re,estado=None):
 
     pointRecord = fb.xpath('.//PointRecord[@ID = "{}"]'.format(id))[0]
     h,v,d,t,e,o = pa.lectura_a_hvdPkt(pointRecord)
@@ -13,13 +15,10 @@ def calcular_registro(id,fb,re):
 
     t = fb.xpath('.//TargetRecord[@ID = "{}"]'.format(t))[0]
     kp,hp,tp = pa.prisma_a_PkhTipo(t)
-    e_data = pa.buscar_datos_estacion(e, o, fb, re)
+    e_data = pa.buscar_datos_estacion(e, o, fb, re, estado)
     he = e_data[-1]
     azol = pa.calcular_asol(*e_data)
-    be,bn,bz = e_data[0].get('recalculado',
-                             e_data[0].get('ingresado',
-                                           e_data[0].get('calculado',
-                                                         [None,None,None])))
+    be,bn,bz = pa.coord_preferida(e_data[0], default=[None,None,None])
 
     if any([i is None for i in [be,bn,bz]]):
         #warning
@@ -40,7 +39,13 @@ def calcular_registro(id,fb,re):
 
     return be+ΔE,bn+ΔN,bz+ΔZ,tp,hp,metodo
 
-def generar_registro(id,fb,re):
+def generar_registro(id,fb,re,estado=None):
+    """
+    Calcula un PointRecord. Si se pasa `estado`, las coordenadas de la
+    estación y de la orientación se buscan también ahí (ver estado.py).
+    No modifica el estado: eso lo hace quien llama, con
+    estado.actualizar_estado(estado, registro).
+    """
 
     pointRecord = fb.xpath('.//PointRecord[@ID = "{}"]'.format(id))[0]
     h,v,d,t,e,o = pa.lectura_a_hvdPkt(pointRecord)
@@ -49,6 +54,7 @@ def generar_registro(id,fb,re):
     metodo = pointRecord.xpath('.//Method')[0].text
     nombre = pointRecord.xpath('.//Name')[0].text
     codigo = pointRecord.xpath('.//Code')[0].text
+    clasificacion = pointRecord.findtext('.//Classification')
 
     if stationRecords:
         stationRecord = stationRecords[0]
@@ -73,17 +79,10 @@ def generar_registro(id,fb,re):
 
     t = fb.xpath('.//TargetRecord[@ID = "{}"]'.format(t))[0]
     kp,hp,tp = pa.prisma_a_PkhTipo(t)
-    e_data = pa.buscar_datos_estacion(e, o, fb, re)
+    e_data = pa.buscar_datos_estacion(e, o, fb, re, estado)
     he = e_data[-1]
     azol = pa.calcular_asol(*e_data)
-    be,bn,bz = e_data[0].get('recalculado',
-                             e_data[0].get('ingresado',
-                                           e_data[0].get('calculado',
-                                                         [None,None,None])))
-
-    if any([i is None for i in [be,bn,bz]]):
-        #warning
-        pass
+    be,bn,bz = pa.coord_preferida(e_data[0], default=[None,None,None])
 
     registro = {'id':id,
                 'tipo':metodo,
@@ -91,8 +90,14 @@ def generar_registro(id,fb,re):
                 'estacion_id':e,
                 'orientacion_id':o,
                 'nombre':nombre,
-                'codigo':codigo
+                'codigo':codigo,
+                'clasificacion':clasificacion
      }
+
+    if any([i is None for i in [be,bn,bz]]):
+        warnings.warn(f"Punto {nombre} ({id}): la estación {estacion} no tiene coordenadas, no se calcula")
+        registro['error'] = 'estacion_sin_coordenadas'
+        return registro
 
 
     hpp = hp
@@ -107,7 +112,8 @@ def generar_registro(id,fb,re):
         zet = pa.maybe_float(pointRecord,'Elevation')
     
         registro['coordenada']=[est,nor,zet]
-        ΔE,ΔN,ΔZ = [None]*3
+        # Sin lecturas no hay nada que calcular (antes seguía y fallaba en los assert)
+        return registro
     else:
         try:
             ΔE,ΔN,ΔZ = to.calcular_Obs(radians(h),radians(v),d,kp,radians(azol))
@@ -152,15 +158,59 @@ def generar_reduccion(registro):
     
     pass
 
-def procesar_libreta(fb,re,filtro=None,transformer=None):
+def registro_de_estacion(s, primer_pid, fb, re, estado=None):
     """
-    UNA PARTE de dibujo PASA A COMPUTO REFACTOREAR!
+    El registro "Estacion" que se dibuja como un punto más en el bloque
+    de cada estación.
     """
+    pointRecord = fb.xpath('.//PointRecord[@ID = "{}"]'.format(primer_pid))[0]
+    h,v,d,t,e,o = pa.lectura_a_hvdPkt(pointRecord)
+    e_data = pa.buscar_datos_estacion(e, o, fb, re, estado)
+
+    nombre = fb.xpath(f'StationRecord[@ID="{s}"]/StationName/text()')[0]
+    coordenadas = pa.coord_preferida(e_data[0])
+
+    return {'tipo':'DirectReading',
+            'prisma':'CustomPrism',
+            'codigo':'Estacion',
+            'nombre':nombre,
+            'coordenada':coordenadas
+           }
+
+def procesar_estacion(s, fb, re, estado, politica=es.POLITICA_DEFAULT):
+    """
+    Un paso de la "state monad": procesa todos los PointRecord de la
+    estación `s` y devuelve (registros, estado_nuevo).
+
+    Los registros se materializan en una lista (no un map lazy) porque
+    cada uno puede depender del estado que dejaron los anteriores.
+    """
+    pids = fb.xpath(f'PointRecord[StationID[text()="{s}"]]/@ID')
+    registros = []
+    for pid in pids:
+        r = generar_registro(pid, fb, re, estado)
+        estado = es.actualizar_estado(estado, r, politica)
+        registros.append(r)
+    return registros, estado
+
+def calcular_libreta(fb, re, estado_inicial=None, politica=es.POLITICA_DEFAULT):
+    """
+    Recalcula toda la libreta pasando el estado de estación en estación.
+
+    estado_inicial: {nombre: (E, N, Z)} o un estado ya armado
+                    ({nombre: PuntoEstado}). Lo que se pase acá reemplaza
+                    cualquier otra coordenada de ese punto.
+
+    Devuelve (estaciones, estado_final), con
+        estaciones = [(station_id, registro_estacion, [registros...]), ...]
+    """
+    if estado_inicial and not all(isinstance(v, es.PuntoEstado) for v in estado_inicial.values()):
+        estado = es.estado_desde_coords(estado_inicial)
+    else:
+        estado = dict(estado_inicial or {})
 
     _get_id = lambda x: x.attrib['ID']
     station_ids = list(map(_get_id,fb.xpath('StationRecord[@ID]')))
-
-    _rg_gen = lambda x: generar_registro(x,fb,re)
 
     estaciones = []
 
@@ -170,31 +220,38 @@ def procesar_libreta(fb,re,filtro=None,transformer=None):
         if len(pids) == 0:
             continue
 
-        datos = map(_rg_gen,pids)
+        # El registro de la estación se arma con el estado ANTES de
+        # procesar sus puntos (es la coordenada con la que se calcularon).
+        reg_est = registro_de_estacion(s, pids[0], fb, re, estado)
+        registros, estado = procesar_estacion(s, fb, re, estado, politica)
 
-        if filtro is not None:
-            datos = filter(filtro,datos)
+        estaciones.append((s, reg_est, registros))
 
-        pointRecord = fb.xpath('.//PointRecord[@ID = "{}"]'.format(pids[0]))[0]
-        h,v,d,t,e,o = pa.lectura_a_hvdPkt(pointRecord)
-        e_data = pa.buscar_datos_estacion(e, o, fb, re)
+    return estaciones, estado
 
-        nombre = fb.xpath(f'StationRecord[@ID="{s}"]/StationName/text()')[0]
-        coordenadas = e_data[0].get('ingresado',e_data[0].get('calculado',None))
+def aplicar_salida(reg_est, registros, filtro=None, transformer=None):
+    """
+    Último paso: filtrar y transformar. Va después de calcular todo, para
+    que un punto filtrado igual sirva como estación u orientación.
+    El registro de la estación no se filtra (como antes), sí se transforma.
+    """
+    datos = registros if filtro is None else filter(filtro, registros)
+    datos = chain([reg_est], datos)
+    if transformer is not None:
+        datos = map(transformer, datos)
+    return datos
 
-        registro = {'tipo':'DirectReading',
-                    'prisma':'CustomPrism',
-                    'codigo':'Estacion',
-                    'nombre':nombre,
-                    'coordenada':coordenadas
-                   }
+def procesar_libreta(fb,re,filtro=None,transformer=None,
+                     estado_inicial=None,politica=es.POLITICA_DEFAULT):
+    """
+    Igual que antes: devuelve la lista plana de registros (con el registro
+    de cada estación adelante). Ahora calcula con estado dinámico.
+    """
+    estaciones, _ = calcular_libreta(fb, re, estado_inicial, politica)
 
-        datos = chain([registro],datos)
+    salida = []
+    for s, reg_est, registros in estaciones:
+        salida.extend(aplicar_salida(reg_est, registros, filtro, transformer))
 
-        if transformer is not None:
-            datos = map(transformer,datos)
-
-        estaciones.extend([*datos])
-
-    return estaciones
+    return salida
 
