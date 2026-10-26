@@ -14,6 +14,7 @@ from os import path
 from lxml import etree
 
 from . import rw5
+from .coordenadas import leer_coordenadas, agrupar, coordenadas_a_estado
 
 
 def leer_jxl(ruta, **_):
