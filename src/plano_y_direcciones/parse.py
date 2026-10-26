@@ -117,7 +117,7 @@ def _fuentes_desde_estado(nombre, estado):
     pe = estado[nombre]
     return {pe.origen: list(pe.coord)}
 
-def buscar_datos_estacion(stationRecord: str, backBearing:str, fieldBook: Element, reductions: Element, estado=None):
+def buscar_datos_estacion(stationRecord: str, backBearing:str, fieldBook: Element, reductions: Element, estado=None, cache=None):
     """
     Extrae del libro completo los datos de la estación
     a partir del ID:
@@ -128,7 +128,32 @@ def buscar_datos_estacion(stationRecord: str, backBearing:str, fieldBook: Elemen
     ({nombre: PuntoEstado}, ver computo.py). Si el punto de estación o de
     orientación está ahí, se agrega como fuente 'recalculado' o 'forzado'.
     Sin estado el comportamiento es el de siempre.
+
+    `cache` (opcional, un dict que vive lo que dura un cálculo): guarda la
+    parte que sale del XML, que es igual para todos los puntos de una
+    misma estación/orientación. Lo del estado se superpone siempre.
     """
+    clave = ('datos_estacion', stationRecord, backBearing)
+    if cache is not None and clave in cache:
+        base = cache[clave]
+    else:
+        base = _datos_estacion_xml(stationRecord, backBearing, fieldBook, reductions)
+        if cache is not None:
+            cache[clave] = base
+
+    puntos, puntos_or, angol, altura, et_name, or_name = base
+
+    # copias: el que llama puede guardar estas listas en registros
+    puntos = {k: list(v) for k, v in puntos.items()}
+    puntos_or = {k: list(v) for k, v in puntos_or.items()}
+
+    puntos.update(_fuentes_desde_estado(et_name, estado))
+    puntos_or.update(_fuentes_desde_estado(or_name, estado))
+
+    return puntos,puntos_or,angol,altura
+
+def _datos_estacion_xml(stationRecord, backBearing, fieldBook, reductions):
+    """La parte de buscar_datos_estacion que sólo depende del XML."""
 
     estacion = fieldBook.find('.//StationRecord[@ID="{}"]'.format(stationRecord))
     if estacion is None: raise(ValueError("Estación no Encontrada"))
@@ -158,8 +183,6 @@ def buscar_datos_estacion(stationRecord: str, backBearing:str, fieldBook: Elemen
         e = maybe_float(pt_et,'East')
         z = maybe_float(pt_et,'Elevation')
         puntos['calculado'] = [e,n,z]
-
-    puntos.update(_fuentes_desde_estado(et_name, estado))
 
     maybe_or_name = orientacion.find('.//BackSight')
     or_name = None if maybe_or_name is None else maybe_or_name.text
@@ -191,13 +214,28 @@ def buscar_datos_estacion(stationRecord: str, backBearing:str, fieldBook: Elemen
         z = maybe_float(pt_or,'Elevation')
         puntos_or['calculado'] = [e,n,z]
 
-    puntos_or.update(_fuentes_desde_estado(or_name, estado))
-
     angol = maybe_float(orientacion,"Face1HorizontalCircle")
 
     altura = maybe_float(estacion,"TheodoliteHeight")
 
-    return puntos,puntos_or,angol,altura
+    return puntos,puntos_or,angol,altura,et_name,or_name
+
+def registro_por_id(fieldBook, tag, id, cache=None):
+    """
+    fieldBook.xpath('.//{tag}[@ID="{id}"]') pero con un índice por ID
+    guardado en `cache` (se arma una vez por cálculo).
+    """
+    if cache is None:
+        return fieldBook.xpath('.//{}[@ID = "{}"]'.format(tag, id))
+    indice = cache.get('indice_id')
+    if indice is None:
+        indice = {}
+        for el in fieldBook.iter():
+            i = el.get('ID') if isinstance(el.tag, str) else None
+            if i is not None:
+                indice.setdefault((el.tag, i), []).append(el)
+        cache['indice_id'] = indice
+    return indice.get((tag, id), [])
 
 def calcular_asol(estacion,orientacion,angol,*_):
     """

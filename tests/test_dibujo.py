@@ -21,6 +21,26 @@ def test_dibujar(tmp_path, archivo):
     assert len(doc.modelspace().query('INSERT')) >= 1
 
 
+def _capas_de_puntos(ruta):
+    doc = ezdxf.readfile(str(ruta))
+    out = {}
+    for ins in doc.modelspace().query('INSERT'):
+        for e in doc.blocks.get(ins.dxf.name).query('POINT'):
+            out[e.dxf.layer.upper()] = out.get(e.dxf.layer.upper(), 0) + 1
+    return out
+
+
+def test_capas_del_csv(tmp_path):
+    from plano_y_direcciones.lectores import leer_coordenadas, agrupar
+    grupos = agrupar(leer_coordenadas(str(DATOS / 'gnss_ejemplo.csv')), 'gnss')
+
+    dibujo.dibujar_csv(grupos, str(tmp_path / 'a.dxf'))
+    assert _capas_de_puntos(tmp_path / 'a.dxf') == {'GNSS_PUNTOS': 10, 'REL_LAS_PUNTOS': 1}  # F1 es Laser
+
+    dibujo.dibujar_csv(grupos, str(tmp_path / 'b.dxf'), capa='PRISMA')                      # forzado
+    assert _capas_de_puntos(tmp_path / 'b.dxf') == {'REL_PRISM_PUNTOS': 11}
+
+
 def test_dibujar_csv_y_libreta_juntos(tmp_path):
     from plano_y_direcciones.lectores import leer_coordenadas, agrupar
     csv = tmp_path / 'gnss.csv'

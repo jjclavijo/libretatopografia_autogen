@@ -222,47 +222,60 @@ def dibujar_fb_re(fb,re,outfile,filtro=None,dibf=dibujar,transformer=None,
 
     return estado
 
-def dibujar_coordenadas(datos,nombre,dwg):
+CLOSURES_CAPA = {'GNSS': closure_gnss, 'PRISMA': closure_prisma, 'LASER': closure_laser}
+
+def dibujar_coordenadas(datos,nombre,dwg,capa=None,laser_bolas=False):
     """
     Dibuja registros de coordenadas (lectores.coordenadas, tipo
-    'Coordinates') con el mismo estilo que los puntos medidos, en las
-    capas GNSS_*. Devuelve el bloque, o None si no se dibujó nada.
+    'Coordinates') con el mismo estilo que los puntos medidos.
+
+    Cada registro va a las capas que diga registro['capa'] ('GNSS',
+    'PRISMA' o 'LASER'; GNSS si no dice nada). `capa` fuerza una para todos.
+    laser_bolas: los LASER como bolitas 3D (como dibujar_bolas).
+
+    Devuelve el bloque, o None si no se dibujó nada.
     """
     blq = nuevo_bloque(dwg, nombre)
-    gn = closure_gnss(blq)
+    funciones = {k: f(blq) for k, f in CLOSURES_CAPA.items()}
+    if laser_bolas:
+        funciones['LASER'] = closure_bolitas(blq)
     hay = False
 
     for i in datos:
         c = i.get('coordenada')
         if i.get('tipo') != 'Coordinates' or c is None or c[0] is None or c[1] is None:
             continue
-        gn(*c, i['nombre'], i.get('codigo'))
+        k = capa or i.get('capa') or 'GNSS'
+        if k not in funciones:
+            raise ValueError(f"Capa desconocida {k!r} (válidas: {', '.join(CLOSURES_CAPA)})")
+        funciones[k](*c, i['nombre'], i.get('codigo'))
         hay = True
 
     return blq if hay else None
 
-def agregar_coordenadas(dwg, grupos, filtro=None, transformer=None, dibf=dibujar_coordenadas):
+def agregar_coordenadas(dwg, grupos, filtro=None, transformer=None, dibf=dibujar_coordenadas,
+                        capa=None):
     """
     Agrega a `dwg` un bloque por grupo. grupos = [(nombre, registros), ...]
     (ver lectores.coordenadas.agrupar). Filtro y transformer al final,
-    igual que en dibujar_fb_re.
+    igual que en dibujar_fb_re. `capa` fuerza la capa (ver dibujar_coordenadas).
     """
     for nombre, registros in grupos:
         datos = registros if filtro is None else filter(filtro, registros)
         if transformer is not None:
             datos = map(transformer, datos)
-        blq = dibf(datos, nombre, dwg)
+        blq = dibf(datos, nombre, dwg, capa=capa) if capa else dibf(datos, nombre, dwg)
         if blq is None:
             print(f"{nombre} está vacío")
             continue
         dwg.modelspace().add_blockref(blq.name,(0,0,0))
     return dwg
 
-def dibujar_csv(grupos, outfile, filtro=None, transformer=None, dwg=None):
+def dibujar_csv(grupos, outfile, filtro=None, transformer=None, dwg=None, capa=None):
     """Listado(s) de coordenadas -> DXF."""
     if dwg is None:
         dwg = iniciar_dibujo()
-    agregar_coordenadas(dwg, grupos, filtro, transformer)
+    agregar_coordenadas(dwg, grupos, filtro, transformer, capa=capa)
     dwg.saveas(outfile)
     return dwg
 

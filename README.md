@@ -17,8 +17,30 @@ uv run plano-y-direcciones csv gnss.csv -o gnss.dxf
 uv run plano-y-direcciones csv crudo.txt --orden PENZD --sep '\s+'
 uv run plano-y-direcciones csv puntos.xlsx --col nombre=Pto --col cota=H --agrupar Base
 uv run plano-y-direcciones dibujar campo.jxl --csv gnss.csv              # todo en un DXF
-uv run plano-y-direcciones dibujar campo.jxl --fijar-csv estaciones_gnss.csv
+uv run plano-y-direcciones dibujar campo.rw5 --fijar-csv gnss.csv --equivalencia ET1=1 --equivalencia ET2=2
+uv run plano-y-direcciones csv gnss.csv --capa prisma --forzar-capa      # capas de estación total
+uv run plano-y-direcciones calcular campo.rw5 --csv gnss.csv -o todo.csv # libreta + GNSS a CSV
 ```
+
+## Notebooks (marimo)
+
+```sh
+uv run marimo edit nbks/rw5_gnss.py    # libreta + GNSS: fijar estaciones, transformar, exportar
+uv run marimo edit nbks/helmert.py     # Helmert entre dos archivos -> código para copiar
+```
+
+Los dos arrancan con los datos de ejemplo de `tests/datos` (el GNSS es
+sintético, ver `tests/datos/LEEME.md`).
+
+- **`rw5_gnss.py`**: carga una libreta y un listado GNSS; las coordenadas GNSS
+  de las estaciones y orientaciones (con equivalencias de nombres si hace
+  falta) van como `estado_inicial` y el resto del GNSS queda como control
+  (tabla de diferencias). Tiene una celda `transformacion = None` donde se pega
+  el código de `helmert.py`. Exporta DXF y CSV (descarga o carpeta).
+- **`helmert.py`**: dos archivos cualesquiera (libreta o listado), puntos
+  comunes por nombre o código (con equivalencias y promediando mediciones
+  repetidas), se marcan en una tabla los que entran al ajuste (el resto es
+  control), residuos con gráfico, y el código de la función para copiar.
 
 ### Listados de coordenadas
 
@@ -34,6 +56,45 @@ texto de cota.
 Los registros tienen el mismo formato que los de la libreta
 (`tipo='Coordinates'`), así que se pueden usar como `estado_inicial`
 (`coordenadas_a_estado`) para fijar estaciones medidas con GNSS.
+
+**Capas**: por defecto los puntos de un listado van a las capas `GNSS_*`.
+Una columna `Tipo` / `Instrumento` / `Método` (o la letra `T` en `--orden`)
+puede decir por punto `GNSS` (RTK, GPS...), `Prisma` o `Láser`
+(Reflectorless, DR...), y entonces van a las capas `REL_PRISM_*` /
+`REL_LAS_*` de estación total. `--capa` / `capa=` cambia el default y
+`--forzar-capa` / `dibujar_coordenadas(..., capa=...)` lo impone a todos.
+
+## Transformar y exportar
+
+```python
+from plano_y_direcciones.transformar import transformer
+from plano_y_direcciones import exportar
+
+t = transformer(helmert_a_b)              # cualquier f(e, n, z) -> (E, N, Z)
+dibujo.dibujar_fb_re(fb, re, 'x.dxf', transformer=t)
+regs = computo.procesar_libreta(fb, re, transformer=t) + leer_coordenadas('gnss.csv')
+exportar.a_csv(regs, 'todo.csv')          # se puede volver a leer con leer_coordenadas
+```
+
+El `transformer` devuelve registros nuevos, no modifica los calculados.
+
+## Helmert
+
+```python
+from plano_y_direcciones import helmert
+from plano_y_direcciones.lectores import cargar_puntos
+
+a = cargar_puntos('dia1.jxl')                    # {nombre: (E, N, Z)}
+b = cargar_puntos('gnss.csv')
+r = helmert.ajustar(a, b, helmert.pares_comunes(a, b, {'1': 'ET1'}), modo='2D')
+print(r.resumen())
+print(r.codigo('helmert_dia1_a_gnss'))           # código autocontenido para pegar
+```
+
+Modos: `traslacion`, `2D-rigida` (lo de `Compatibles.py`), `2D`, `3D-rigida`,
+`3D` (7 parámetros). Se calcula reducido a centroides, sin problemas con
+coordenadas Gauss-Krüger. La función generada es un closure sin imports, con
+`.inversa`, y sirve con números, arrays o columnas de pandas.
 
 Desde Python / marimo:
 
@@ -78,11 +139,15 @@ src/plano_y_direcciones/
   estado.py     estado dinámico
   computo.py    reprocesamiento de la libreta
   dibujo.py     DXF (ezdxf)
+  transformar.py  aplicar f(e, n, z) a registros
+  exportar.py   registros -> CSV / DataFrame
+  helmert.py    ajuste y generación de código
   cli.py
-  lectores/     cargar_libreta(ruta) -> (FieldBook, Reductions)
+  lectores/     cargar_libreta(ruta) -> (FieldBook, Reductions), cargar_puntos(ruta)
     rw5/        ex rw5_to_jobxml
     coordenadas.py  listados CSV / Excel (GNSS)
   csv_2_dxf.py  script viejo, reemplazado por `plano-y-direcciones csv`
+nbks/           notebooks marimo
 tests/
 ```
 
