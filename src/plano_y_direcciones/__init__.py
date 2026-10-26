@@ -1,2 +1,3 @@
 def main() -> None:
-    print("Hello from plano-y-direcciones!")
+    from plano_y_direcciones.cli import main as _main
+    _main()

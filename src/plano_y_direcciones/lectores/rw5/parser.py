@@ -60,10 +60,24 @@ def nuevo_target(contexto, root, cual, cambios, contador):
     return contador
 
 
-def parse_rw5(lineas):
+def parse_rw5(lineas, contador_inicial=1, oc_como_ingresado=True):
+    """
+    Traduce las líneas de un RW5 a registros JobXML (dentro de <Records>).
+
+    contador_inicial: primer ID a usar (para no chocar con los registros
+                      de cabecera de la plantilla JXL).
+    oc_como_ingresado: si una estación (OC) es un punto que no apareció
+                      antes (ni SP ni medido con distancia), sus
+                      coordenadas del OC se escriben como punto KeyedIn.
+                      Si ya apareció, NO se escriben: las calcula el
+                      reprocesamiento (estado dinámico).
+    """
     root = etree.Element('Records')
 
-    contador = 1
+    contador = contador_inicial
+
+    # Nombres de puntos que ya tienen coordenada (SP o medidos con distancia)
+    conocidos = set()
 
     contexto = {
         'station': None,
@@ -120,11 +134,25 @@ def parse_rw5(lineas):
             point.set('ID', point_id)
 
             root.append(point)
+            conocidos.add(data['name'])
 
             continue
 
         if tipo == 'OC':
             data = oc(*partes)
+
+            if oc_como_ingresado and data['station_name'] not in conocidos:
+                point = write_keyed_point({
+                    'name': data['station_name'],
+                    'code': data['code'],
+                    'grid': {'north': data['north'],
+                             'east': data['east'],
+                             'elevation': data['elevation']},
+                })
+                point_id, contador = next_id(contador)
+                point.set('ID', point_id)
+                root.append(point)
+                conocidos.add(data['station_name'])
 
             station_id, contador = next_id(contador)
 
@@ -173,6 +201,14 @@ def parse_rw5(lineas):
                 'id': back_id,
                 'data': data,
             }
+
+            if contexto['station'] is None:
+                raise ValueError("BK sin estación (falta el OC)")
+
+            # Si no hubo un --P.C. para el backsight, se usa el target de
+            # foresight o el default (antes fallaba con TypeError).
+            if contexto['target_back'] is None:
+                contador = nuevo_target(contexto, root, 'target_back', {}, contador)
 
             station_id = contexto['station']['id']
             back_id = contexto['back']['id']
@@ -256,6 +292,9 @@ def parse_rw5(lineas):
             point.set('ID', point_id)
 
             root.append(point)
+
+            if data['edm_distance'] is not None:
+                conocidos.add(data['name'])
 
             continue
 

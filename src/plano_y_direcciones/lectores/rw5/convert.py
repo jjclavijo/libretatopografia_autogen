@@ -111,8 +111,6 @@ POINT_TEMPLATE = etree.fromstring("""
 
 def write_point(data, station_id, backbearing_id, target_id):
 
-    print(data)
-
     point = deepcopy(POINT_TEMPLATE)
 
     point.find('Name').text = data['name']
@@ -160,8 +158,6 @@ KEYED_POINT_TEMPLATE = etree.fromstring("""
 """)
 
 def write_keyed_point(data):
-
-    print(data)
 
     point = deepcopy(KEYED_POINT_TEMPLATE)
 
