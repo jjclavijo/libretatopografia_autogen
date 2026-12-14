@@ -81,6 +81,8 @@ pre.resumen { background: #fff; border: 1px solid var(--borde); padding: 8px; bo
 #mapaBar > * { pointer-events: auto; }
 .flotante { background: #fffffff2; border: 1px solid var(--borde); border-radius: 8px; padding: 6px 8px; box-shadow: 0 1px 4px #0001; }
 #capas, #lineasPanel { max-height: 50vh; overflow: auto; }
+#modoTxt { background: #1f5f8b; color: #fff; border-color: #1f5f8b; }
+button.modo { background: var(--acento-suave); border-color: var(--acento); color: var(--acento); font-weight: 600; }
 #capas label { display: flex; gap: 6px; align-items: center; font-size: 12px; }
 #info { position: absolute; left: 8px; bottom: 8px; z-index: 3; max-width: 360px; }
 #info table td { border: none; padding: 1px 6px 1px 0; }
@@ -132,12 +134,16 @@ body.arrastrando::after { content: "Soltá los archivos (.jxl, .rw5, .csv, .txt,
         <button id="bLimpiar" class="chico">limpiar</button>
         <button id="bRegresion" class="primario" disabled>Línea de regresión…</button>
         <button id="bLineas">Líneas ▾</button>
+        <span style="border-left:1px solid var(--borde);height:20px"></span>
+        <button id="bExtender" title="Estirar una recta (dirección o regresión) hasta que corte a otra">Extender</button>
+        <button id="bEsquina" title="Fillet de radio 0: las dos rectas hasta su corte, con un punto en la esquina">Esquina</button>
       </div>
+      <div id="modoTxt" class="flotante" hidden></div>
       <div id="capas" class="flotante" hidden></div>
       <div id="lineasPanel" class="flotante" hidden></div>
     </div>
     <div id="info" class="flotante" hidden></div>
-    <div id="ayudaMapa">arrastrar: mover · rueda: zoom · clic: elegir · Ctrl/⌘+clic: sumar · Shift+arrastrar: seleccionar en recuadro</div>
+    <div id="ayudaMapa">arrastrar: mover · rueda: zoom · clic: elegir · Ctrl/⌘+clic: sumar · Shift+arrastrar: seleccionar en recuadro · Extender / Esquina: clic en dos rectas</div>
   </section>
 </main>
 
@@ -216,6 +222,7 @@ const S = {
   vinc: null,         // estado del panel de vinculación
   filtro: {},         // archivo -> texto de filtro de la tabla
   editandoXml: null,  // archivo en edición de XML
+  modo: null,         // {tipo: 'extender' | 'esquina', a: ref | null} mientras se eligen rectas
   capasOcultas: new Set(["REL_PRISM_COTAS", "REL_PRISM_CODIGOS", "REL_LAS_COTAS", "REL_LAS_CODIGOS",
                          "GNSS_COTAS", "GNSS_CODIGOS", "REL_DIR_CODIGOS"]),
 };
@@ -682,18 +689,56 @@ function renderInfo() {
   if ($("#iEst")) $("#iEst").onclick = () => { S.activo = p.archivo_id; S.sub[p.archivo_id] = "estaciones"; S.estSel[p.archivo_id] = p.station_id; S.vinc = null; renderTabs(); renderPanel(); };
 }
 function renderLineas() {
-  const ls = S.estado?.lineas || [];
-  $("#bLineas").textContent = `Líneas (${ls.length}) ▾`;
-  $("#lineasPanel").innerHTML = ls.length ? `<table><thead><tr><th>línea</th><th>capa</th><th class="num">pts</th><th class="num">largo</th><th>azimut</th><th class="num">rms mm</th><th class="num">máx mm</th><th></th></tr></thead>
+  const ls = S.estado?.lineas || [], ops = S.estado?.operaciones || [];
+  $("#bLineas").textContent = `Líneas (${ls.length + ops.length}) ▾`;
+  $("#lineasPanel").innerHTML = (ls.length ? `<table><thead><tr><th>línea</th><th>capa</th><th class="num">pts</th><th class="num">largo</th><th>azimut</th><th class="num">rms mm</th><th class="num">máx mm</th><th></th></tr></thead>
     <tbody>${ls.map(l => `<tr><td><b>${esc(l.nombre)}</b> <span class="nota">${l.metodo === "ortogonal" ? "ort." : "N(E)"}</span></td><td>${esc(l.capa)}</td><td class="num">${l.n}</td>
       <td class="num">${fmt(l.largo)}</td><td>${esc(l.azimut_dms || "")}</td><td class="num">${fmt(l.rms_mm, 1)}</td><td class="num">${fmt(l.max_mm, 1)}</td>
       <td><button class="chico" data-sel="${l.id}">puntos</button> <button class="chico peligro" data-del="${l.id}">quitar</button>${l.error ? `<span class="error"> ${esc(l.error)}</span>` : ""}</td></tr>`).join("")}</tbody></table>`
-    : `<span class="nota">Seleccioná dos o más puntos y usá «Línea de regresión…». Las líneas van al DXF en su propia capa.</span>`;
+    : `<span class="nota">Seleccioná dos o más puntos y usá «Línea de regresión…». Las líneas van al DXF en su propia capa.</span>`)
+    + (ops.length ? `<table style="margin-top:8px"><thead><tr><th>operación</th><th>rectas</th><th class="num">E</th><th class="num">N</th><th class="num">Z</th><th class="num">dZ mm</th><th></th></tr></thead>
+    <tbody>${ops.map(o => `<tr><td><b>${esc(o.nombre)}</b> <span class="nota">${o.tipo}</span></td><td class="nota">${esc(nombreRecta(o.a))} → ${esc(nombreRecta(o.b))}</td>
+      <td class="num">${fmt(o.E)}</td><td class="num">${fmt(o.N)}</td><td class="num">${fmt(o.punto?.[2])}</td><td class="num">${fmt(o.dZ_mm, 1)}</td>
+      <td><button class="chico peligro" data-delop="${o.id}">quitar</button>${o.error ? `<span class="error"> ${esc(o.error)}</span>` : ""}</td></tr>`).join("")}</tbody></table>`
+      : `<p class="nota" style="margin:8px 0 0">«Extender» y «Esquina»: elegí dos rectas en el mapa (direcciones o regresiones). Se recalculan solas si algo cambia.</p>`);
+  $("#lineasPanel").querySelectorAll("[data-delop]").forEach(b => b.onclick = () => intentar(async () => aplicarEstado(await api("DELETE", "/api/operaciones/" + b.dataset.delop))));
   $("#lineasPanel").querySelectorAll("[data-del]").forEach(b => b.onclick = () => intentar(async () => aplicarEstado(await api("DELETE", "/api/lineas/" + b.dataset.del))));
   $("#lineasPanel").querySelectorAll("[data-sel]").forEach(b => b.onclick = () => {
     const l = ls.find(x => x.id === b.dataset.sel); S.sel = new Set(l.claves.filter(k => porClave().has(k))); selCambio();
   });
 }
+const nombreRecta = ref => (S.vista?.rectas || []).find(r => r.ref === ref)?.nombre || ref.replace(/^\w+:/, "");
+function setModo(tipo) {
+  S.modo = !tipo || S.modo?.tipo === tipo ? null : {tipo, a: null};
+  renderModo(); mapa.dibujar();
+}
+function renderModo() {
+  $("#bExtender").classList.toggle("modo", S.modo?.tipo === "extender");
+  $("#bEsquina").classList.toggle("modo", S.modo?.tipo === "esquina");
+  const t = $("#modoTxt");
+  t.hidden = !S.modo;
+  if (!S.modo) return;
+  t.textContent = S.modo.tipo === "extender"
+    ? (S.modo.a ? `Extender ${nombreRecta(S.modo.a)} hasta… (clic en la otra recta; Esc cancela)` : "Extender: clic en la recta a estirar (Esc cancela)")
+    : (S.modo.a ? `Esquina ${nombreRecta(S.modo.a)} con… (clic en la otra recta; Esc cancela)` : "Esquina: clic en la primera recta (Esc cancela)");
+}
+async function elegirRecta(r) {
+  if (!S.modo.a) { S.modo.a = r.ref; renderModo(); mapa.dibujar(); return; }
+  if (r.ref === S.modo.a) return;
+  const {tipo, a} = S.modo;
+  let nombre = null;
+  if (tipo === "esquina") nombre = prompt("Nombre de la esquina (va al DXF, capa ESQUINAS):", "") ;
+  if (nombre === null && tipo === "esquina") return;
+  await intentar(async () => {
+    const res = await api("POST", "/api/operaciones", {tipo, a, b: r.ref, nombre});
+    S.modo = null; renderModo(); await aplicarEstado(res);
+    const o = res.nueva;
+    toast(`${o.nombre}: E ${fmt(o.E)} N ${fmt(o.N)}` + (o.dZ_mm != null ? ` · dZ entre rectas ${fmt(o.dZ_mm, 1)} mm` : ""));
+  });
+}
+$("#bExtender").onclick = () => setModo("extender");
+$("#bEsquina").onclick = () => setModo("esquina");
+addEventListener("keydown", e => { if (e.key === "Escape" && S.modo) setModo(null); });
 $("#bLimpiar").onclick = () => { S.sel.clear(); selCambio(); };
 $("#bLineas").onclick = () => { $("#lineasPanel").hidden = !$("#lineasPanel").hidden; };
 $("#bRegresion").onclick = () => {
@@ -715,7 +760,7 @@ $("#bRegOk").onclick = () => intentar(async () => {
 const mapa = (() => {
   const cv = $("#mapa"), ctx = cv.getContext("2d");
   const M = {cx: 0, cy: 0, k: 1, W: 0, H: 0, listo: false};
-  let arr = null, caja = null, hover = null;
+  let arr = null, caja = null, hover = null, hoverRecta = null;
   const w2s = (x, y) => [M.W / 2 + (x - M.cx) * M.k, M.H / 2 - (y - M.cy) * M.k];
   const s2w = (px, py) => [M.cx + (px - M.W / 2) / M.k, M.cy - (py - M.H / 2) / M.k];
   function tam() {
@@ -750,18 +795,38 @@ const mapa = (() => {
     ctx.lineWidth = 1;
     for (const e of v.entidades) {
       if (e[0] !== "l" || !visible(e[5])) continue;
-      const reg = !e[6];
-      ctx.strokeStyle = reg ? "#d03030" : colorArchivo(e[6]); ctx.lineWidth = reg ? 2 : 1;
+      const reg = !e[6], ext = e[5] === "REL_DIR_EXTENDIDAS";
+      ctx.strokeStyle = ext ? "#7c3aed" : reg ? "#d03030" : colorArchivo(e[6]); ctx.lineWidth = reg ? 2 : 1;
       ctx.globalAlpha = reg ? 1 : 0.7;
+      if (ext) ctx.setLineDash([6, 3]);
       const [a, b] = [w2s(e[1], e[2]), w2s(e[3], e[4])];
       ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      ctx.setLineDash([]);
     }
     ctx.globalAlpha = 1;
+    // modo extender / esquina: direcciones prolongadas (para poder elegirlas) y rectas resaltadas
+    if (S.modo) for (const r of S.vista.rectas || []) {
+      if (r.archivo_id && !archivo(r.archivo_id)?.visible) continue;
+      const [a, b] = segPantalla(r);
+      if (r.tipo === "dirección") {
+        ctx.strokeStyle = colorArchivo(r.archivo_id); ctx.lineWidth = 1; ctx.globalAlpha = .35; ctx.setLineDash([2, 4]);
+        ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+      }
+    }
+    if (S.modo) for (const r of S.vista.rectas || []) {
+      const elegida = r.ref === S.modo.a, bajo = hoverRecta && r.ref === hoverRecta.ref;
+      if (!elegida && !bajo) continue;
+      const [a, b] = segPantalla(r);
+      ctx.strokeStyle = elegida ? "#f59e0b" : "#1f5f8b"; ctx.lineWidth = 5; ctx.globalAlpha = .6;
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.globalAlpha = 1;
+      if (bajo) { ctx.font = "12px system-ui"; ctx.fillStyle = "#1f5f8b"; ctx.fillText(r.nombre, (a[0] + b[0]) / 2 + 8, (a[1] + b[1]) / 2 - 8); }
+    }
     // puntos
     for (const e of v.entidades) {
       if (e[0] !== "p" || !visible(e[3])) continue;
       const [x, y] = w2s(e[1], e[2]); if (!dentro(x, y)) continue;
       ctx.fillStyle = colorArchivo(e[4]);
+      if (e[3] === "ESQUINAS") { ctx.strokeStyle = "#7c3aed"; ctx.lineWidth = 2; ctx.strokeRect(x - 4, y - 4, 8, 8); continue; }
       if (e[3].startsWith("GNSS")) { ctx.beginPath(); ctx.moveTo(x, y - 4); ctx.lineTo(x + 3.5, y + 2.5); ctx.lineTo(x - 3.5, y + 2.5); ctx.fill(); }
       else if (e[3].startsWith("REL_LAS")) ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
       else { ctx.beginPath(); ctx.arc(x, y, 2.6, 0, 6.3); ctx.fill(); }
@@ -816,10 +881,35 @@ const mapa = (() => {
     }
     return mejor;
   }
+  // en pantalla una dirección mide 1 m: se prolonga (al menos 400 px) para verla y elegirla
+  function segPantalla(r) {
+    const a = w2s(...r.p0), b = w2s(...r.p1);
+    if (r.tipo !== "dirección") return [a, b];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L >= 400 || L < 1e-9) return [a, b];
+    return [a, [a[0] + (b[0] - a[0]) * 400 / L, a[1] + (b[1] - a[1]) * 400 / L]];
+  }
+  function rectaCercana(px, py, rad = 8) {
+    let mejor = null, dm = rad;
+    for (const r of S.vista?.rectas || []) {
+      if (r.archivo_id && !archivo(r.archivo_id)?.visible) continue;
+      const [[ax, ay], [bx, by]] = segPantalla(r);
+      const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+      const t = L2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L2)) : 0;
+      const d = Math.hypot(px - ax - t * dx, py - ay - t * dy);
+      if (d < dm) { dm = d; mejor = r; }
+    }
+    return mejor;
+  }
   const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   cv.addEventListener("mousedown", e => { const [x, y] = pos(e); arr = {x, y, cx: M.cx, cy: M.cy, mov: false, caja: e.shiftKey}; });
   addEventListener("mousemove", e => {
-    if (!arr) { if (e.target !== cv) return; const [x, y] = pos(e); const h = masCercano(x, y); if (h !== hover) { hover = h; dibujar(); } return; }
+    if (!arr) {
+      if (e.target !== cv) return;
+      const [x, y] = pos(e);
+      if (S.modo) { const r = rectaCercana(x, y); if (r !== hoverRecta) { hoverRecta = r; hover = null; dibujar(); } return; }
+      const h = masCercano(x, y); if (h !== hover) { hover = h; dibujar(); } return;
+    }
     const [x, y] = pos(e);
     if (Math.abs(x - arr.x) + Math.abs(y - arr.y) > 3) arr.mov = true;
     if (!arr.mov) return;
@@ -836,6 +926,11 @@ const mapa = (() => {
       caja = null; selCambio(); return;
     }
     if (a.mov || e.target !== cv) return;
+    if (S.modo) {
+      const r = rectaCercana(x, y);
+      if (r) elegirRecta(r); else toast("Ahí no hay ninguna recta: acercate o probá más cerca de la línea");
+      return;
+    }
     const p = masCercano(x, y);
     if (!p) { if (!(e.ctrlKey || e.metaKey)) { S.sel.clear(); S.info = null; selCambio(); } return; }
     if (e.ctrlKey || e.metaKey) S.sel.has(p.clave) ? S.sel.delete(p.clave) : S.sel.add(p.clave);
@@ -848,7 +943,7 @@ const mapa = (() => {
     M.k *= f; M.cx = wx - (x - M.W / 2) / M.k; M.cy = wy + (y - M.H / 2) / M.k; dibujar();
   }, {passive: false});
   new ResizeObserver(tam).observe(cv);
-  return {dibujar, encuadrar, centrarEn};
+  return {dibujar, encuadrar, centrarEn, w2s, segPantalla};
 })();
 
 $("#bEncuadrar").onclick = () => mapa.encuadrar();
@@ -867,11 +962,12 @@ function renderCapas() {
   addEventListener("mouseup", () => on = false); })();
 
 function renderTodo() {
-  renderEstado(); renderTabs(); renderPanel(); renderSel(); renderInfo(); renderLineas();
+  renderEstado(); renderTabs(); renderPanel(); renderSel(); renderInfo(); renderLineas(); renderModo();
   if (!$("#capas").hidden) renderCapas();
   mapa.dibujar();
 }
 
+window.mapa = mapa;
 intentar(async () => { await recargar(); mapa.encuadrar(); });
 </script>
 </body>

@@ -95,6 +95,15 @@ funciones que el CLI.
 - **Líneas de regresión**: con dos o más puntos seleccionados, recta ortogonal
   (o N sobre E) con cota ajustada a lo largo; va al DXF en su propia capa
   (`REGRESION` por defecto) y se recalcula si los puntos se mueven.
+- **Extender / Esquina**: las direcciones sin distancia y las regresiones son
+  rectas que se eligen en el mapa (en ese modo las direcciones se ven
+  prolongadas). «Extender» estira (o recorta) una recta hasta el corte en
+  planta con otra; «Esquina» es un fillet de radio 0: las dos hasta el corte,
+  con un punto y su nombre en la capa `ESQUINAS`. Cada recta da su cota en el
+  corte (con su propia pendiente) y se muestra la diferencia. Las direcciones
+  estiradas van a `REL_DIR_EXTENDIDAS`, en el modelspace: los bloques no se
+  tocan. Se guarda la operación, no el resultado: si después se vincula una
+  estación o se transforma, la esquina se recalcula.
 
 Código: `src/plano_y_direcciones/gui/` (`sesion.py` estado y lógica,
 `servidor.py` HTTP, `static/index.html`), y `vincular.py` en la librería.

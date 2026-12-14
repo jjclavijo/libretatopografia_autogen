@@ -35,6 +35,9 @@ CONFIG_ORIGINAL = dict(dibujo.CONFIG)
 _LOCK_DIBUJO = threading.Lock()
 
 CAPA_REGRESION = 'REGRESION'
+CAPA_EXTENSION = 'REL_DIR_EXTENDIDAS'    # direcciones estiradas hasta un corte
+CAPA_ESQUINA = 'ESQUINAS'                # punto + nombre de cada esquina
+TIPOS_OPERACION = ('extender', 'esquina')
 
 # Opciones de `dibujar` que en la GUI no son texto libre
 NO_EN_GUI = {'help', 'entrada', 'salida'}
@@ -201,10 +204,12 @@ class Sesion:
         self.opciones = opciones_default()
         self.lineas = []               # [{id, nombre, capa, metodo, claves}]
         self._ids_lineas = itertools.count(1)
+        self.operaciones = []          # [{id, tipo, a, b, nombre}] (ver aplicar_operacion)
+        self._ids_ops = itertools.count(1)
         self.lock = threading.RLock()
         self.version = 0
         self.dxf = None
-        self.vista = {'entidades': [], 'puntos': [], 'lineas': [], 'extension': None}
+        self.vista = {'entidades': [], 'puntos': [], 'lineas': [], 'operaciones': [], 'rectas': []}
         self.puntos = {}
         self.calculos = {}             # archivo_id -> (estaciones, estado, detalle)
         self.avisos = []
@@ -389,7 +394,7 @@ class Sesion:
                         fb, re = arch.fb_re
                         calculos[arch.id] = calcular_con_detalle(fb, re, fijar)
 
-                lineas = self._dibujar_lineas(dwg, puntos)
+                lineas, operaciones, rectas = self._geometria(dwg, puntos)
             finally:
                 dibujo.CONFIG.clear()
                 dibujo.CONFIG.update(CONFIG_ORIGINAL)
@@ -400,7 +405,8 @@ class Sesion:
         self.puntos = puntos
         self.calculos = calculos
         self.vista = {'entidades': extraer_entidades(dwg, bloques),
-                      'puntos': list(puntos.values()), 'lineas': lineas}
+                      'puntos': list(puntos.values()), 'lineas': lineas,
+                      'operaciones': operaciones, 'rectas': rectas}
 
     def _agregar_punto(self, puntos, arch, clave, r, estacion=None, station_id=None, capa_forzada=None):
         if r.get('tipo') == 'AngleOnly':
@@ -419,7 +425,7 @@ class Sesion:
             'E': _f(c[0]), 'N': _f(c[1]), 'Z': _f(c[2] if len(c) > 2 else None),
         }
         if r.get('tipo') == 'AngleOnly' and r.get('salida'):
-            puntos[clave]['salida'] = [_f(x) for x in r['salida'][:2]]
+            puntos[clave]['salida'] = [_f(x) for x in r['salida'][:3]]
 
     # --- líneas de regresión ----------------------------------------------
 
@@ -441,22 +447,100 @@ class Sesion:
             self.lineas = [x for x in self.lineas if x['id'] != lid]
             self.regenerar()
 
-    def _dibujar_lineas(self, dwg, puntos):
-        out = []
+    # --- extender / esquina ------------------------------------------------
+
+    def agregar_operacion(self, tipo, a, b, nombre=None):
+        """
+        tipo 'extender': la recta a se estira (o recorta) hasta cortar a b.
+        tipo 'esquina': fillet de radio 0, las dos hasta el corte + punto.
+        a, b: 'dir:<clave del punto AngleOnly>' o 'reg:<id de regresión>'.
+        Se guarda la operación (no el resultado): se recalcula en cada DXF.
+        """
+        if tipo not in TIPOS_OPERACION:
+            raise ValueError(f"Operación desconocida {tipo!r}")
+        if a == b:
+            raise ValueError("Hacen falta dos rectas distintas")
+        with self.lock:
+            oid = f"X{next(self._ids_ops)}"
+            self.operaciones.append({'id': oid, 'tipo': tipo, 'a': a, 'b': b,
+                                     'nombre': (nombre or '').strip() or oid})
+            self.regenerar()
+            info = next((o for o in self.vista.get('operaciones', []) if o['id'] == oid), None)
+            if self.error or info is None or info.get('error'):
+                motivo = self.error or (info or {}).get('error') or 'no se pudo calcular'
+                self.operaciones = [o for o in self.operaciones if o['id'] != oid]
+                self.regenerar()
+                raise ValueError(motivo)
+            return info
+
+    def quitar_operacion(self, oid):
+        with self.lock:
+            self.operaciones = [o for o in self.operaciones if o['id'] != oid]
+            self.regenerar()
+
+    def _geometria(self, dwg, puntos):
+        """
+        Regresiones, direcciones y operaciones sobre ellas, y su dibujo en el
+        modelspace (los bloques de las estaciones no se tocan).
+        Devuelve (lineas, operaciones, rectas) para la GUI.
+        """
         msp = dwg.modelspace()
+        lineas, segs = [], {}
         for ln in self.lineas:
             ok = [puntos[c] for c in ln['claves'] if c in puntos]
             info = dict(ln, n=len(ok))
             if len(ok) >= 2:
-                r = ajuste_linea(ok, ln['metodo'])
-                info.update(r)
-                if ln['capa'] not in dwg.layers:
-                    dwg.layers.new(ln['capa'], dxfattribs={'color': 1})
-                msp.add_line(r['p0'], r['p1'], dxfattribs={'layer': ln['capa']})
+                info.update(ajuste_linea(ok, ln['metodo']))
+                segs['reg:' + ln['id']] = [list(info['p0']), list(info['p1'])]
             else:
                 info['error'] = 'quedan menos de dos puntos'
-            out.append(info)
-        return out
+            lineas.append(info)
+        for clave, p in puntos.items():
+            if p.get('tipo') == 'AngleOnly' and p.get('salida'):
+                segs['dir:' + clave] = [list(p['salida']), [p['E'], p['N'], p['Z']]]
+        originales = {k: [list(x) for x in v] for k, v in segs.items()}
+
+        operaciones = []
+        for op in self.operaciones:
+            info = dict(op)
+            try:
+                info.update(aplicar_operacion(segs, op))
+            except ValueError as e:
+                info['error'] = str(e)
+            operaciones.append(info)
+
+        def capa(nombre, color):
+            if nombre not in dwg.layers:
+                dwg.layers.new(nombre, dxfattribs={'color': color})
+            return nombre
+
+        for info in lineas:
+            seg = segs.get('reg:' + info['id'])
+            if seg:
+                info['dibujada'] = seg
+                msp.add_line(_z0(seg[0]), _z0(seg[1]), dxfattribs={'layer': capa(info['capa'], 1)})
+        for k, seg in segs.items():
+            if k.startswith('dir:') and seg != originales[k]:
+                msp.add_line(_z0(seg[0]), _z0(seg[1]), dxfattribs={'layer': capa(CAPA_EXTENSION, 3)})
+        alto = dibujo.CONFIG.get('alt_texto', 0.05)
+        for info in operaciones:
+            if info['tipo'] == 'esquina' and 'punto' in info:
+                c = _z0(info['punto'])
+                msp.add_point(c, dxfattribs={'layer': capa(CAPA_ESQUINA, 6)})
+                msp.add_text(info['nombre'], dxfattribs={'insert': c, 'layer': CAPA_ESQUINA,
+                                                         'height': alto, 'width': 0.85})
+
+        rectas = []
+        for k, seg in segs.items():
+            if k.startswith('reg:'):
+                ln = next(x for x in lineas if 'reg:' + x['id'] == k)
+                rectas.append({'ref': k, 'tipo': 'regresión', 'nombre': ln['nombre'], 'archivo_id': None,
+                               'p0': seg[0][:2], 'p1': seg[1][:2]})
+            else:
+                p = puntos[k[4:]]
+                rectas.append({'ref': k, 'tipo': 'dirección', 'nombre': f"{p['nombre']} desde {p['estacion']}",
+                               'archivo_id': p['archivo_id'], 'p0': seg[0][:2], 'p1': seg[1][:2]})
+        return lineas, operaciones, rectas
 
     # --- estaciones -------------------------------------------------------
 
@@ -672,6 +756,7 @@ class Sesion:
         with self.lock:
             return {'version': self.version, 'archivos': [a.resumen() for a in self.archivos.values()],
                     'opciones': self.opciones, 'lineas': self.vista.get('lineas', []),
+                    'operaciones': self.vista.get('operaciones', []),
                     'avisos': self.avisos, 'error': self.error,
                     'n_puntos': len(self.puntos)}
 
@@ -733,6 +818,76 @@ def ajuste_linea(puntos, metodo='ortogonal'):
             'azimut_dms': vincular.dms(vincular.azimut(p0, p1)),
             'rms_mm': _f(float(np.sqrt(np.mean(d ** 2))) * 1000, 1),
             'max_mm': _f(float(np.abs(d).max()) * 1000, 1)}
+
+
+def _z0(p):
+    return [p[0], p[1], 0.0 if len(p) < 3 or p[2] is None else p[2]]
+
+
+def cortar(a, b):
+    """
+    Corte en planta de las rectas que pasan por los segmentos a y b
+    ([[E, N, Z], [E, N, Z]]). Devuelve ((E, N), ta, tb): ta y tb son el
+    parámetro del corte sobre cada segmento (0 en el primer extremo, 1 en el
+    segundo). ValueError si son paralelas.
+    """
+    p, q = np.array(a[0][:2], float), np.array(b[0][:2], float)
+    u, v = np.array(a[1][:2], float) - p, np.array(b[1][:2], float) - q
+    den = u[0] * v[1] - u[1] * v[0]
+    nu, nv = np.linalg.norm(u), np.linalg.norm(v)
+    if nu < 1e-12 or nv < 1e-12:
+        raise ValueError("Una de las rectas tiene largo cero")
+    if abs(den) / (nu * nv) < 1e-5:                 # menos de ~2″ entre las dos
+        raise ValueError("Las rectas son paralelas: no se cortan")
+    w = q - p
+    ta = (w[0] * v[1] - w[1] * v[0]) / den
+    tb = (w[0] * u[1] - w[1] * u[0]) / den
+    E, N = p + ta * u
+    return (float(E), float(N)), float(ta), float(tb)
+
+
+def _z_en(seg, t):
+    z0, z1 = seg[0][2] if len(seg[0]) > 2 else None, seg[1][2] if len(seg[1]) > 2 else None
+    if z0 is None or z1 is None:
+        return None
+    return z0 + t * (z1 - z0)
+
+
+def _llevar_al_corte(ref, seg, c, z):
+    """
+    Nuevo segmento con un extremo en el corte. Una dirección siempre sale de
+    la estación (se mueve la punta); una regresión mueve el extremo más cercano.
+    """
+    nuevo = [c[0], c[1], z]
+    if ref.startswith('dir:'):
+        return [list(seg[0]), nuevo]
+    d0 = math.hypot(seg[0][0] - c[0], seg[0][1] - c[1])
+    d1 = math.hypot(seg[1][0] - c[0], seg[1][1] - c[1])
+    return [nuevo, list(seg[1])] if d0 < d1 else [list(seg[0]), nuevo]
+
+
+def aplicar_operacion(segs, op):
+    """
+    Aplica una operación sobre {ref: segmento} (lo modifica) y devuelve el
+    resultado: corte (E, N), cota en cada recta (cada una con su pendiente)
+    y su diferencia. 'extender' mueve sólo a; 'esquina' mueve las dos.
+    """
+    faltan = [r for r in (op['a'], op['b']) if r not in segs]
+    if faltan:
+        raise ValueError(f"No está la recta {', '.join(faltan)} (¿se borró o se filtró?)")
+    a, b = segs[op['a']], segs[op['b']]
+    (E, N), ta, tb = cortar(a, b)
+    mueven = [(op['a'], a, ta)] + ([(op['b'], b, tb)] if op['tipo'] == 'esquina' else [])
+    for ref, _seg, t in mueven:
+        if ref.startswith('dir:') and t < 0:
+            raise ValueError("El corte queda detrás de la estación (del lado opuesto a la visual)")
+    za, zb = _z_en(a, ta), _z_en(b, tb)
+    for ref, seg, t in mueven:
+        segs[ref] = _llevar_al_corte(ref, seg, (E, N), _z_en(seg, t))
+    zs = [z for z in (za, zb) if z is not None]
+    return {'E': _f(E), 'N': _f(N), 'Z_a': _f(za), 'Z_b': _f(zb),
+            'dZ_mm': _f((za - zb) * 1000, 1) if None not in (za, zb) else None,
+            'punto': [_f(E), _f(N), _f(sum(zs) / len(zs)) if zs else None]}
 
 
 def extraer_entidades(dwg, bloques):

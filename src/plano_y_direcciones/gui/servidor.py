@@ -24,6 +24,8 @@ API (JSON salvo indicación):
   POST   /api/transformacion                 {codigo, nombre}
   POST   /api/lineas                         {claves, metodo, capa, nombre}
   DELETE /api/lineas/ID
+  POST   /api/operaciones                    {tipo: extender | esquina, a, b, nombre}
+  DELETE /api/operaciones/ID
 """
 
 import argparse
@@ -185,6 +187,19 @@ def _linea(s, req):
     d = req.json()
     s.agregar_linea(d.get('claves') or [], d.get('metodo') or 'ortogonal',
                     d.get('capa') or 'REGRESION', d.get('nombre'))
+    return s.estado()
+
+
+@ruta('POST', r'/api/operaciones')
+def _operacion(s, req):
+    d = req.json()
+    info = s.agregar_operacion(d.get('tipo'), d.get('a'), d.get('b'), d.get('nombre'))
+    return dict(s.estado(), nueva=info)
+
+
+@ruta('DELETE', r'/api/operaciones/(?P<oid>\w+)')
+def _quitar_operacion(s, req, oid):
+    s.quitar_operacion(oid)
     return s.estado()
 
 

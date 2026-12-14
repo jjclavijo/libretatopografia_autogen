@@ -203,3 +203,58 @@ def test_api_http():
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def _dir(s, punto, estacion):
+    return "dir:" + next(k for k, p in s.puntos.items()
+                         if p["tipo"] == "AngleOnly" and p["nombre"] == punto and p["estacion"] == estacion)
+
+
+def test_esquina_entre_direcciones():
+    s = _sesion(JXL)
+    o = s.agregar_operacion("esquina", _dir(s, "A1", "E1"), _dir(s, "A1", "E2"), "A1")
+    v = _verdad()["A1"]
+    assert math.hypot(o["E"] - v[0], o["N"] - v[1]) < 0.05
+    assert abs(o["punto"][2] - v[2]) < 0.05 and abs(o["dZ_mm"]) < 20
+    doc = ezdxf.read(io.StringIO(s.dxf.decode("utf-8")))
+    assert len(doc.modelspace().query('LINE[layer=="REL_DIR_EXTENDIDAS"]')) == 2
+    assert doc.modelspace().query('TEXT[layer=="ESQUINAS"]')[0].dxf.text == "A1"
+
+
+def test_extender_hasta_regresion_es_parametrico():
+    s = _sesion(JXL)
+    # una "pared" por L21 y L22 (láser desde E2), y la dirección a A1 desde E1 estirada hasta ella
+    claves = [k for k, p in s.puntos.items() if p["nombre"] in ("L21", "L22")]
+    lid = s.agregar_linea(claves)
+    o = s.agregar_operacion("extender", _dir(s, "A1", "E1"), "reg:" + lid)
+    pared = next(l for l in s.vista["lineas"] if l["id"] == lid)
+    (E0, N0, _), (E1, N1, _) = pared["p0"], pared["p1"]
+    # el corte está sobre la pared
+    cruz = (E1 - E0) * (o["N"] - N0) - (N1 - N0) * (o["E"] - E0)
+    assert abs(cruz) / math.hypot(E1 - E0, N1 - N0) < 1e-3
+    # la regresión no se toca al extender, la dirección sí
+    assert pared["dibujada"] == [pared["p0"], pared["p1"]]
+    # paramétrico: si se mueve la libreta, el corte se mueve con ella
+    s.set_opciones({"fijar": ["E1=5001,10000,20"]})
+    o2 = next(x for x in s.vista["operaciones"] if x["id"] == o["id"])
+    assert "error" not in o2 and abs(o2["E"] - o["E"]) > 0.1
+    # quitar la regresión deja la operación marcada, no rompe
+    s.quitar_linea(lid)
+    assert "error" in next(x for x in s.vista["operaciones"] if x["id"] == o["id"])
+    assert s.error is None
+
+
+def test_operaciones_invalidas():
+    from plano_y_direcciones.gui.sesion import aplicar_operacion, cortar
+    with pytest.raises(ValueError, match="paralelas"):
+        cortar([[0, 0, 0], [1, 1, 0]], [[5, 0, 0], [6, 1, 0]])
+    segs = {"dir:a": [[0, 0, 0], [1, 0, 0]], "reg:b": [[-5, -1, 0], [-5, 1, 0]]}
+    with pytest.raises(ValueError, match="detrás"):
+        aplicar_operacion(segs, {"tipo": "extender", "a": "dir:a", "b": "reg:b"})
+    s = _sesion(JXL)
+    a = _dir(s, "A1", "E1")
+    with pytest.raises(ValueError):
+        s.agregar_operacion("esquina", a, a)
+    with pytest.raises(ValueError):
+        s.agregar_operacion("extender", a, "reg:L99")
+    assert s.operaciones == [] and s.error is None
