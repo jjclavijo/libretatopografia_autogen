@@ -29,7 +29,8 @@ las rutas (sin el prefijo `topo/`).
 
 ```sh
 uv sync                 # requiere Python >= 3.14 (uv lo baja)
-uv run pytest           # 43 tests, ~5 s
+uv run pytest           # 65 tests, ~6 s
+uv run toposerver       # GUI web
 uv run marimo edit nbks/rw5_gnss.py
 ```
 
@@ -70,6 +71,8 @@ uv run marimo edit nbks/rw5_gnss.py
 | `lectores/coordenadas.py` | Listados CSV / TXT / Excel: columnas por alias o por `orden` (`PNEZD`...), coma decimal, columna de instrumento → capa, `coordenadas_a_estado`, `parse_equivalencias`. |
 | `lectores/rw5/` | RW5 → JobXML (`rw5_a_jobxml`, `leer`). |
 | `cli.py` | `plano-y-direcciones` con `dibujar`, `calcular`, `csv`, `rw5-a-jxl` (y `rw5-a-jxl` suelto). La ayuda (`--help`) explica recálculo, capas y opciones; `dibujar`/`calcular` tienen filtros por código, `--sin-direcciones`, `--transformacion ARCHIVO.py[:FUNCION]` (el código de `helmert.py`), y `dibujar`/`csv` alto de texto y decimales. Tests en `tests/test_cli.py`. |
+| `vincular.py` | Funciones del notebook `estacion_desvinculada.py` pasadas a la librería (por `station_id`): `coords_por_estacion`, `referencia`, `comunes_con_el_resto`, `fijar_estacion` (**único punto que toca el XML**; `azimut_orientacion=None` traslada la orientación), `vincular_por_helmert` (con `solo_calcular`), `observaciones_de_estacion`, `reseccion` (maqueta), `aplicar_reseccion` (azimut = ω + lectura a la orientación), `rayos_por_nombre`, `interseccion`. |
+| `gui/` | `toposerver` (`uv run toposerver`). `sesion.py`: archivos apilados (libretas con historial para deshacer, listados, transformaciones .py), opciones = las de `dibujar` sacadas del argparse (`describir_opciones`), arma un `argparse.Namespace` y usa `cli._fijar/_filtro/_cargar_transformacion/_configurar_dibujo` (restaura `dibujo.CONFIG` después), un bloque por estación y por archivo, `calcular_con_detalle` (= `calcular_libreta` + origen de cada estación), referencias para vincular con *dispersión*, líneas de regresión (`ajuste_linea`), XML con líneas de cada registro. `servidor.py`: `http.server` de la biblioteca estándar, API JSON. `static/index.html`: una página sin dependencias (canvas). Tests en `tests/test_gui.py`. |
 | `csv_2_dxf.py`, `gen_test.py` | Viejos, ver pendientes. |
 
 Notebooks en `nbks/`: `rw5_gnss.py` (libreta + GNSS: fijar estaciones,
@@ -144,10 +147,16 @@ dirección) en lugar de `coordenada`; si falla, `error`. Los de listado tienen
 
 ## Pendientes y problemas conocidos
 
-- **Resección**: no implementada en la librería (maqueta en
-  `nbks/estacion_desvinculada.py`). Ídem pasar a la librería la vinculación
-  por Helmert (`vincular.py`), con orientación por azimut, aviso/manejo de
-  puntos compartidos entre estaciones y actualización de Reductions.
+- **Resección**: sigue siendo la maqueta del notebook (ahora en
+  `vincular.reseccion`, la usa la GUI); la definitiva sale del ajuste
+  planimétrico del otro proyecto, misma interfaz `(E, N, Z, ω)`.
+  `vincular.py` ya está en la librería; falta orientación por azimut (sin
+  punto cargado), manejo (no sólo aviso) de puntos compartidos entre
+  estaciones y actualizar Reductions.
+- **GUI**: una sesión por proceso, en memoria (se pierde al cerrar; lo que
+  importa se descarga: DXF y JXL editado). Los textos del mapa se corren en
+  pantalla por capa para que se lean (en el DXF están en el punto). Las
+  líneas de regresión se guardan por clave de punto (`archivo:ID`).
 - **Direcciones sin distancia en el DXF**: se dibujan como un tramo de 1 m
   desde la estación; falta largo configurable o hasta el corte.
 - Corregido (dic 2026): en el conversor RW5 un `LS` entre `OC` y `BK` no

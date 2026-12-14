@@ -53,6 +53,52 @@ uv run plano-y-direcciones dibujar campo.jxl --alto-texto 0.1 --decimales 2
 `--transformacion` toma un archivo `.py` con una función `f(e, n, z)`; sirve
 tal cual el código que genera `nbks/helmert.py`.
 
+## Interfaz web (`toposerver`)
+
+```sh
+uv run toposerver                                  # abre http://127.0.0.1:8765/
+uv run toposerver campo.jxl dia2.rw5 gnss.csv      # arranca con archivos cargados
+uv run toposerver --puerto 0 --no-abrir            # puerto libre, sin abrir el navegador
+```
+
+Una capa fina sobre la librería (servidor HTTP de la biblioteca estándar +
+una página; sin dependencias nuevas). Todo lo que dibuja pasa por las mismas
+funciones que el CLI.
+
+- **Archivos apilados**: se suben (botón o arrastrando) libretas `.jxl` /
+  `.rw5`, listados `.csv` / `.txt` / `.xlsx` y transformaciones `.py`. Cada
+  libreta o listado es una pestaña; en el mapa se superponen, un color por
+  archivo. «en el DXF» lo saca o lo pone sin quitarlo.
+- **El DXF al lado**: el mapa dibuja las entidades del DXF generado (puntos,
+  líneas, textos, con capas que se prenden y apagan). «Descargar DXF» baja
+  exactamente ése. Se regenera solo después de cada edición.
+- **Opciones del DXF**: el formulario sale del argparse de
+  `plano-y-direcciones dibujar` (mismas opciones, mismas ayudas) y muestra la
+  línea de comando equivalente. `--csv` / `--fijar-csv` eligen entre los
+  listados cargados; `--transformacion` entre los `.py` cargados o código pegado.
+- **Estaciones**: tabla con el origen de cada coordenada (forzado / ingresado /
+  recalculado / calculado). Se puede reescribir en el JXL la estación y su
+  orientación (E, N, Z, azimut o mantener azimut), o agregarla a `--fijar`.
+- **Vincular / reorientar** (como `nbks/estacion_desvinculada.py`): «Buscar
+  comunes» lista los puntos medidos desde la estación que también están en la
+  referencia (otras estaciones del archivo, otros archivos, listados), con la
+  diferencia y la *dispersión* de la referencia; se tildan los que entran,
+  se elige Helmert (2D rígida, 2D, 3D…) o resección (maqueta, con pesos),
+  «Calcular» muestra resumen, residuos y los cambios en el XML sin tocar nada,
+  y «Aplicar» reescribe los puntos cargados y regenera. Todo se puede deshacer.
+- **Tabla y código**: cada libreta se ve como tabla de puntos o como JobXML (un
+  RW5 se ve traducido); de las dos se seleccionan puntos. El XML se puede
+  editar a mano. «Descargar JXL» baja la libreta editada.
+- **Selección**: clic en el mapa (Ctrl/⌘ suma, Shift+arrastrar en recuadro),
+  en la tabla o en el código. La ficha del punto dice de qué archivo, estación
+  y registro viene.
+- **Líneas de regresión**: con dos o más puntos seleccionados, recta ortogonal
+  (o N sobre E) con cota ajustada a lo largo; va al DXF en su propia capa
+  (`REGRESION` por defecto) y se recalcula si los puntos se mueven.
+
+Código: `src/plano_y_direcciones/gui/` (`sesion.py` estado y lógica,
+`servidor.py` HTTP, `static/index.html`), y `vincular.py` en la librería.
+
 ## Notebooks (marimo)
 
 ```sh
@@ -179,7 +225,9 @@ src/plano_y_direcciones/
   transformar.py  aplicar f(e, n, z) a registros
   exportar.py   registros -> CSV / DataFrame
   helmert.py    ajuste y generación de código
+  vincular.py   vincular una estación: Helmert / resección -> fijar_estacion (toca el XML)
   cli.py
+  gui/          toposerver: sesion.py, servidor.py, static/index.html
   lectores/     cargar_libreta(ruta) -> (FieldBook, Reductions), cargar_puntos(ruta)
     rw5/        ex rw5_to_jobxml
     coordenadas.py  listados CSV / Excel (GNSS)
