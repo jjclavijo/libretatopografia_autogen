@@ -27,6 +27,7 @@ uv run plano-y-direcciones calcular campo.rw5 --csv gnss.csv -o todo.csv # libre
 ```sh
 uv run marimo edit nbks/rw5_gnss.py    # libreta + GNSS: fijar estaciones, transformar, exportar
 uv run marimo edit nbks/helmert.py     # Helmert entre dos archivos -> código para copiar
+uv run marimo run nbks/estacion_desvinculada.py   # ejemplo: vincular una estación y corregir el JXL
 ```
 
 Los dos arrancan con los datos de ejemplo de `tests/datos` (el GNSS es

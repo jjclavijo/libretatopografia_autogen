@@ -37,7 +37,11 @@ uv run marimo edit nbks/rw5_gnss.py
   `tests/datos/alto_avellaneda_SO.JXL` (1,2 MB, JXL real con Reductions; lo
   usan los tests que comparan contra la colectora) y `tests/datos/estacion.rw5`.
   Sin el JXL fallan esos tests; el resto corre. En el proyecto están
-  `tests/datos/Completo.rw5` y `gnss_ejemplo.csv` (sintético, ver `LEEME.md`).
+  `tests/datos/Completo.rw5` y `gnss_ejemplo.csv` (sintético, ver `LEEME.md`),
+  y el ejemplo sintético de tres estaciones: `tres_estaciones.jxl` (con
+  Reductions como las de la colectora), `tres_estaciones.rw5`,
+  `tres_estaciones_verdad.csv` y su generador `generar_tres_estaciones.py`
+  (semilla fija; si se cambia el conversor RW5, regenerar).
   La copia de `Completo.rw5` del proyecto está en UTF-8 (el original, en el
   zip, es latin-1 como lo escribe SurvCE); sólo cambia el `°` de los
   comentarios, que el lector ignora.
@@ -68,6 +72,20 @@ uv run marimo edit nbks/rw5_gnss.py
 Notebooks en `nbks/`: `rw5_gnss.py` (libreta + GNSS: fijar estaciones,
 control, transformar, exportar) y `helmert.py` (widget de Helmert entre dos
 archivos que devuelve el código de la función). `el_ejemplo.py` es viejo.
+
+`estacion_desvinculada.py` es un notebook-documento con el ejemplo de tres
+estaciones: E3 se plantó con coordenadas y orientación supuestas (puntos
+cargados 300 y 301), se vincula con un Helmert 2D rígido sobre los puntos
+comunes y se **reescriben 300 y 301 en el FieldBook**; al recalcular todo cae
+en su lugar y las direcciones sin distancia de las tres estaciones se cortan
+en A1 y T1. Tiene una **maqueta de resección** por ajuste planimétrico con
+pesos (direcciones / distancias). Sus funciones (`coords_por_estacion`,
+`comunes_con_el_resto`, `fijar_estacion`, `vincular_por_helmert`,
+`reseccion`, `interseccion`) son la propuesta de un futuro `vincular.py`:
+`fijar_estacion` es el único punto que toca el XML. Javier tiene en otro
+proyecto un ajuste planimétrico que le resulta intuitivo: la resección
+definitiva debería salir de ahí, con la misma interfaz `(E, N, Z, ω)`.
+`tests/test_tres_estaciones.py` corre el notebook con JXL y con RW5.
 
 ### Flujo
 
@@ -122,7 +140,15 @@ dirección) en lugar de `coordenada`; si falla, `error`. Los de listado tienen
 
 ## Pendientes y problemas conocidos
 
-- **Resección**: no implementada.
+- **Resección**: no implementada en la librería (maqueta en
+  `nbks/estacion_desvinculada.py`). Ídem pasar a la librería la vinculación
+  por Helmert (`vincular.py`), con orientación por azimut, aviso/manejo de
+  puntos compartidos entre estaciones y actualización de Reductions.
+- **Direcciones sin distancia en el DXF**: se dibujan como un tramo de 1 m
+  desde la estación; falta largo configurable o hasta el corte.
+- Corregido (dic 2026): en el conversor RW5 un `LS` entre `OC` y `BK` no
+  aplicaba la altura de reflector a la orientación (las `BD` quedaban con
+  altura 0).
 - **Rotación de textos de dirección** (`dibujo.closure_dir`): usa
   `atan2(dx, dy)` en radianes (azimut desde el norte) pero DXF espera grados
   antihorarios desde el eje X. Los textos salen mal orientados.

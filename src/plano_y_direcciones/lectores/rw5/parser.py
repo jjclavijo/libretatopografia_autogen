@@ -190,6 +190,20 @@ def parse_rw5(lineas, contador_inicial=1, oc_como_ingresado=True):
                 contador,
             )
 
+            # Un LS entre el OC y el BK es la altura del reflector de la
+            # orientación (antes sólo se aplicaba al foresight y las visuales
+            # BD quedaban con altura 0).
+            if contexto['station'] is not None and contexto['back'] is None:
+                contador = nuevo_target(
+                    contexto,
+                    root,
+                    'target_back',
+                    {
+                        'target_height': data['target_height'],
+                    },
+                    contador,
+                )
+
             continue
 
         if tipo == 'BK':
