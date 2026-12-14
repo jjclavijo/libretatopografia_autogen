@@ -19,6 +19,7 @@ dependencies = [
 [project.scripts]
 plano-y-direcciones = "plano_y_direcciones:main"
 rw5-a-jxl = "plano_y_direcciones.lectores.rw5:main"
+toposerver = "plano_y_direcciones.gui:main"
 
 [build-system]
 requires = ["uv_build>=0.12.5,<0.13.0"]

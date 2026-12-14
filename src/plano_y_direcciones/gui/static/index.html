@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>toposerver · plano-y-direcciones</title>
+<style>
+:root {
+  --fondo: #f6f5f2; --panel: #ffffff; --borde: #dcd9d2; --texto: #1d1d1b; --suave: #6b6960;
+  --acento: #1f5f8b; --acento-suave: #e3eef6; --peligro: #b3261e; --ok: #2e7d32; --aviso: #8a5a00;
+  --sel: #f59e0b; --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--texto); background: var(--fondo); }
+header { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--borde); background: var(--panel); height: 44px; }
+header h1 { font-size: 14px; margin: 0 10px 0 0; letter-spacing: .02em; }
+header h1 small { color: var(--suave); font-weight: normal; }
+#estadoTxt { margin-left: auto; color: var(--suave); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45vw; }
+#estadoTxt.error { color: var(--peligro); }
+button, .btn { font: inherit; padding: 4px 10px; border: 1px solid var(--borde); background: var(--panel); border-radius: 5px; cursor: pointer; color: var(--texto); text-decoration: none; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+button:hover, .btn:hover { border-color: var(--acento); }
+button.primario { background: var(--acento); border-color: var(--acento); color: #fff; }
+button.peligro { color: var(--peligro); }
+button:disabled { opacity: .45; cursor: default; }
+button.chico { padding: 1px 6px; font-size: 12px; }
+input, select, textarea { font: inherit; padding: 3px 5px; border: 1px solid var(--borde); border-radius: 4px; background: #fff; color: var(--texto); }
+input[type=number] { width: 120px; }
+textarea { font-family: var(--mono); font-size: 12px; }
+main { display: flex; height: calc(100% - 44px); }
+#izq { width: 46%; min-width: 320px; display: flex; flex-direction: column; background: var(--panel); }
+#divisor { width: 5px; cursor: col-resize; background: var(--borde); }
+#der { flex: 1; position: relative; min-width: 200px; }
+#tabs { display: flex; gap: 2px; padding: 6px 6px 0; border-bottom: 1px solid var(--borde); overflow-x: auto; flex-shrink: 0; }
+.tab { padding: 5px 10px; border: 1px solid var(--borde); border-bottom: none; border-radius: 6px 6px 0 0; background: var(--fondo); cursor: pointer; display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+.tab.activo { background: var(--panel); position: relative; top: 1px; font-weight: 600; }
+.tab .color { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.tab .tipo { color: var(--suave); font-size: 11px; font-weight: normal; }
+.tab.oculto { opacity: .5; }
+#panel { flex: 1; overflow: auto; padding: 10px; position: relative; }
+.barra { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 8px; }
+.sub { display: inline-flex; border: 1px solid var(--borde); border-radius: 6px; overflow: hidden; }
+.sub button { border: none; border-radius: 0; border-right: 1px solid var(--borde); }
+.sub button:last-child { border-right: none; }
+.sub button.activo { background: var(--acento-suave); color: var(--acento); font-weight: 600; }
+table { border-collapse: collapse; width: 100%; font-size: 12px; }
+th, td { padding: 3px 6px; border-bottom: 1px solid #eee; text-align: left; white-space: nowrap; }
+th { position: sticky; top: 0; background: var(--panel); z-index: 1; border-bottom: 1px solid var(--borde); font-weight: 600; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 11.5px; }
+tr.click { cursor: pointer; }
+tr.click:hover td { background: #f3f1ec; }
+tr.sel td { background: #fff3d6 !important; }
+tr.activa td { background: var(--acento-suave) !important; }
+.tabla-scroll { max-height: 100%; overflow: auto; border: 1px solid var(--borde); border-radius: 6px; }
+.caja { border: 1px solid var(--borde); border-radius: 8px; padding: 10px; margin: 10px 0; background: #fcfbf9; }
+.caja h3 { margin: 0 0 8px; font-size: 13px; }
+.caja h4 { margin: 10px 0 6px; font-size: 12px; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px 10px; align-items: end; }
+.grid label, .campo { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--suave); }
+.nota { color: var(--suave); font-size: 12px; margin: 4px 0; }
+.aviso { color: var(--aviso); font-size: 12px; margin: 4px 0; }
+.error { color: var(--peligro); }
+pre.resumen { background: #fff; border: 1px solid var(--borde); padding: 8px; border-radius: 6px; font-size: 12px; overflow: auto; margin: 6px 0; }
+.etq { display: inline-block; padding: 0 6px; border-radius: 9px; font-size: 11px; background: #eee; color: #444; }
+.etq.ingresado { background: #e3eef6; color: #1f5f8b; }
+.etq.forzado { background: #fde7d9; color: #a2410c; }
+.etq.recalculado { background: #e5f2e6; color: #2e7d32; }
+.etq.calculado { background: #f1ecf8; color: #6b3fa0; }
+/* código */
+.codigo { position: relative; display: flex; border: 1px solid var(--borde); border-radius: 6px; overflow: auto; height: calc(100vh - 180px); background: #fff; }
+.codigo pre { margin: 0; padding: 4px 8px; font: 12px/18px var(--mono); white-space: pre; }
+.codigo .numeros { color: #aaa; text-align: right; user-select: none; border-right: 1px solid #eee; background: #fafafa; position: sticky; left: 0; z-index: 2; }
+.codigo .texto { position: relative; flex: 1; cursor: pointer; }
+.codigo .marca { position: absolute; left: 0; right: 0; pointer-events: none; }
+.codigo .marca.sel { background: #fde68a88; }
+.codigo .marca.hover { background: #e3eef699; }
+.editor-xml { width: 100%; height: calc(100vh - 180px); }
+/* mapa */
+#mapa { position: absolute; inset: 0; width: 100%; height: 100%; background: #fff; cursor: crosshair; }
+#mapaBar { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 6px; z-index: 3; pointer-events: none; align-items: flex-start; }
+#mapaBar > * { pointer-events: auto; }
+.flotante { background: #fffffff2; border: 1px solid var(--borde); border-radius: 8px; padding: 6px 8px; box-shadow: 0 1px 4px #0001; }
+#capas, #lineasPanel { max-height: 50vh; overflow: auto; }
+#modoTxt { background: #1f5f8b; color: #fff; border-color: #1f5f8b; }
+button.modo { background: var(--acento-suave); border-color: var(--acento); color: var(--acento); font-weight: 600; }
+#capas label { display: flex; gap: 6px; align-items: center; font-size: 12px; }
+#info { position: absolute; left: 8px; bottom: 8px; z-index: 3; max-width: 360px; }
+#info table td { border: none; padding: 1px 6px 1px 0; }
+#ayudaMapa { position: absolute; right: 8px; bottom: 8px; z-index: 3; color: var(--suave); font-size: 11px; }
+#vacio { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--suave); pointer-events: none; text-align: center; }
+dialog { border: 1px solid var(--borde); border-radius: 10px; padding: 0; width: min(900px, 94vw); max-height: 90vh; }
+dialog::backdrop { background: #0004; }
+dialog .cab { padding: 10px 14px; border-bottom: 1px solid var(--borde); display: flex; align-items: center; gap: 8px; position: sticky; top: 0; background: #fff; z-index: 2; }
+dialog .cuerpo { padding: 10px 14px; overflow: auto; }
+dialog fieldset { border: 1px solid var(--borde); border-radius: 8px; margin: 0 0 10px; }
+dialog legend { font-weight: 600; padding: 0 4px; }
+.op { display: grid; grid-template-columns: 210px 1fr; gap: 8px; padding: 5px 0; border-bottom: 1px dashed #eee; align-items: start; }
+.op:last-child { border-bottom: none; }
+.op .nom { font-family: var(--mono); font-size: 12px; }
+.op .ayuda { color: var(--suave); font-size: 11.5px; margin-top: 2px; }
+.cli { font-family: var(--mono); font-size: 12px; background: #f4f4f4; padding: 6px 8px; border-radius: 6px; word-break: break-all; }
+#toast { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); background: #222; color: #fff; padding: 8px 14px; border-radius: 6px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 100; max-width: 80vw; }
+#toast.ver { opacity: .95; }
+#toast.error { background: var(--peligro); }
+body.arrastrando::after { content: "Soltá los archivos (.jxl, .rw5, .csv, .txt, .xlsx, .py)"; position: fixed; inset: 0; background: #1f5f8bcc; color: #fff; font-size: 20px; display: flex; align-items: center; justify-content: center; z-index: 50; }
+.ocupado { cursor: progress !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>toposerver <small>plano-y-direcciones</small></h1>
+  <label class="btn" title="Libretas .jxl / .rw5, listados .csv / .txt / .xlsx, transformaciones .py">Subir archivos
+    <input id="subir" type="file" multiple hidden accept=".jxl,.JXL,.xml,.rw5,.RW5,.csv,.txt,.xls,.xlsx,.xlsm,.ods,.py">
+  </label>
+  <button id="bOpc">Opciones del DXF</button>
+  <a id="bDxf" class="btn" href="/api/dxf">Descargar DXF</a>
+  <span id="estadoTxt"></span>
+</header>
+<main>
+  <section id="izq">
+    <nav id="tabs"></nav>
+    <div id="panel"></div>
+  </section>
+  <div id="divisor" title="Arrastrar para cambiar el ancho"></div>
+  <section id="der">
+    <canvas id="mapa"></canvas>
+    <div id="vacio">Subí una libreta (.jxl o .rw5) con el botón de arriba<br>o arrastrala a la ventana.</div>
+    <div id="mapaBar">
+      <div class="flotante barra" style="margin:0">
+        <button id="bEncuadrar" title="Ver todo">Encuadrar</button>
+        <label><input type="checkbox" id="cTextos" checked> textos</label>
+        <button id="bCapas">Capas ▾</button>
+        <span id="selTxt" class="nota" style="margin:0 4px">sin selección</span>
+        <button id="bLimpiar" class="chico">limpiar</button>
+        <button id="bRegresion" class="primario" disabled>Línea de regresión…</button>
+        <button id="bLineas">Líneas ▾</button>
+        <span style="border-left:1px solid var(--borde);height:20px"></span>
+        <button id="bExtender" title="Estirar una recta (dirección o regresión) hasta que corte a otra">Extender</button>
+        <button id="bEsquina" title="Fillet de radio 0: las dos rectas hasta su corte, con un punto en la esquina">Esquina</button>
+      </div>
+      <div id="modoTxt" class="flotante" hidden></div>
+      <div id="capas" class="flotante" hidden></div>
+      <div id="lineasPanel" class="flotante" hidden></div>
+    </div>
+    <div id="info" class="flotante" hidden></div>
+    <div id="ayudaMapa">arrastrar: mover · rueda: zoom · clic: elegir · Ctrl/⌘+clic: sumar · Shift+arrastrar: seleccionar en recuadro · Extender / Esquina: clic en dos rectas</div>
+  </section>
+</main>
+
+<dialog id="dlgOpc">
+  <div class="cab"><b>Opciones de generación del DXF</b>
+    <span class="nota">las mismas de <code>plano-y-direcciones dibujar</code></span>
+    <span style="margin-left:auto"></span>
+    <button id="bOpcCancelar">Cerrar</button>
+    <button id="bOpcAplicar" class="primario">Aplicar y regenerar</button>
+  </div>
+  <div class="cuerpo" id="opcCuerpo"></div>
+</dialog>
+
+<dialog id="dlgReg">
+  <div class="cab"><b>Línea de regresión</b><span style="margin-left:auto"></span>
+    <button id="bRegCancelar">Cancelar</button><button id="bRegOk" class="primario">Agregar al DXF</button></div>
+  <div class="cuerpo">
+    <p class="nota" id="regTxt"></p>
+    <div class="grid">
+      <label>Nombre<input id="regNombre" placeholder="(automático)"></label>
+      <label>Capa del DXF<input id="regCapa" value="REGRESION"></label>
+      <label>Ajuste<select id="regMetodo">
+        <option value="ortogonal">ortogonal (distancia perpendicular)</option>
+        <option value="n_sobre_e">N sobre E (ordinario)</option></select></label>
+    </div>
+    <p class="nota">La línea va de la proyección del primer punto a la del último; la cota se ajusta
+      linealmente a lo largo de la recta. Se recalcula si los puntos cambian (edición de estaciones, transformación…).</p>
+  </div>
+</dialog>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+// ---------------------------------------------------------------------------
+// utilidades
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const fmt = (x, d = 3) => x == null || x === "" ? "" : Number(x).toFixed(d);
+const COLORES = ["#1f5f8b", "#2e7d32", "#c2410c", "#7c3aed", "#0e7490", "#a16207", "#be185d", "#4d7c0f"];
+
+let toastT;
+function toast(msg, error = false) {
+  const t = $("#toast");
+  t.textContent = msg; t.className = "ver" + (error ? " error" : "");
+  clearTimeout(toastT); toastT = setTimeout(() => t.className = "", error ? 6000 : 2500);
+}
+
+async function api(method, url, body, raw = false) {
+  const opt = {method, headers: {}};
+  if (body !== undefined) {
+    if (raw) opt.body = body;
+    else { opt.body = JSON.stringify(body); opt.headers["Content-Type"] = "application/json"; }
+  }
+  document.body.classList.add("ocupado");
+  try {
+    const r = await fetch(url, opt);
+    const ct = r.headers.get("content-type") || "";
+    const data = ct.includes("json") ? await r.json() : await r.text();
+    if (!r.ok) throw new Error(data && data.error ? data.error : String(data));
+    return data;
+  } finally { document.body.classList.remove("ocupado"); }
+}
+async function intentar(f) {
+  try { return await f(); } catch (e) { toast(e.message, true); console.error(e); }
+}
+
+// ---------------------------------------------------------------------------
+// estado
+const S = {
+  estado: null, vista: null, desc: null, version: -1,
+  sel: new Set(), info: null, activo: null,
+  sub: {},            // archivo -> 'estaciones' | 'tabla' | 'codigo'
+  estSel: {},         // archivo -> station_id
+  cache: {},          // `${tipo}:${aid}` -> {version, data}
+  vinc: null,         // estado del panel de vinculación
+  filtro: {},         // archivo -> texto de filtro de la tabla
+  editandoXml: null,  // archivo en edición de XML
+  modo: null,         // {tipo: 'extender' | 'esquina', a: ref | null} mientras se eligen rectas
+  capasOcultas: new Set(["REL_PRISM_COTAS", "REL_PRISM_CODIGOS", "REL_LAS_COTAS", "REL_LAS_CODIGOS",
+                         "GNSS_COTAS", "GNSS_CODIGOS", "REL_DIR_CODIGOS"]),
+};
+const porClave = () => S._porClave || (S._porClave = new Map((S.vista?.puntos || []).map(p => [p.clave, p])));
+const archivos = () => S.estado?.archivos || [];
+const archivo = id => archivos().find(a => a.id === id);
+const colorArchivo = id => { const i = archivos().findIndex(a => a.id === id); return i < 0 ? "#b3261e" : COLORES[i % COLORES.length]; };
+
+async function cachear(tipo, aid, url) {
+  const k = `${tipo}:${aid}`, c = S.cache[k];
+  if (c && c.version === S.version) return c.data;
+  const data = await api("GET", url);
+  S.cache[k] = {version: S.version, data};
+  return data;
+}
+
+async function aplicarEstado(estado) {
+  if (!estado) return;
+  const cambio = estado.version !== S.version;
+  S.estado = estado;
+  if (cambio) {
+    S.vista = await api("GET", "/api/vista");
+    S._porClave = null;
+    S.version = estado.version;
+    const pc = porClave();
+    for (const k of [...S.sel]) if (!pc.has(k)) S.sel.delete(k);
+    if (S.info && !pc.has(S.info)) S.info = null;
+  }
+  if (S.activo && !archivo(S.activo)) S.activo = null;
+  if (!S.activo) { const a = archivos().find(a => a.tipo !== "transformacion"); S.activo = a ? a.id : null; }
+  renderTodo();
+}
+async function recargar() { await aplicarEstado(await api("GET", "/api/estado")); }
+
+// ---------------------------------------------------------------------------
+// cabecera, subir archivos
+async function subir(files) {
+  let ultimo = null;
+  for (const f of files) {
+    await intentar(async () => {
+      const r = await api("POST", "/api/archivos?nombre=" + encodeURIComponent(f.name), await f.arrayBuffer(), true);
+      ultimo = r.nuevo;
+      await aplicarEstado(r);
+      if (r.error) toast(r.error, true); else toast(`${f.name} cargado`);
+    });
+  }
+  if (ultimo && archivo(ultimo)?.tipo !== "transformacion") { S.activo = ultimo; renderTodo(); }
+  if (S.vista?.puntos?.length) mapa.encuadrar();
+}
+$("#subir").addEventListener("change", e => { subir([...e.target.files]); e.target.value = ""; });
+let arrastre = 0;
+addEventListener("dragenter", e => { if (e.dataTransfer?.types.includes("Files")) { arrastre++; document.body.classList.add("arrastrando"); } });
+addEventListener("dragleave", () => { if (--arrastre <= 0) { arrastre = 0; document.body.classList.remove("arrastrando"); } });
+addEventListener("dragover", e => e.preventDefault());
+addEventListener("drop", e => { e.preventDefault(); arrastre = 0; document.body.classList.remove("arrastrando"); if (e.dataTransfer.files.length) subir([...e.dataTransfer.files]); });
+
+function renderEstado() {
+  const t = $("#estadoTxt"), e = S.estado;
+  if (!e) return;
+  if (e.error) { t.textContent = "Error al generar: " + e.error; t.className = "error"; t.title = e.error; }
+  else {
+    const av = e.avisos?.length ? ` · ${e.avisos.length} aviso(s)` : "";
+    t.textContent = `DXF v${e.version} · ${e.n_puntos} puntos · ${(e.lineas || []).length} línea(s)${av}`;
+    t.className = ""; t.title = (e.avisos || []).join("\n");
+  }
+  $("#bDxf").style.pointerEvents = archivos().length ? "" : "none";
+  $("#bDxf").style.opacity = archivos().length ? 1 : .45;
+}
+
+// ---------------------------------------------------------------------------
+// pestañas
+function renderTabs() {
+  const nav = $("#tabs");
+  const tabs = archivos().filter(a => a.tipo !== "transformacion");
+  nav.innerHTML = tabs.map(a => `
+    <div class="tab ${a.id === S.activo ? "activo" : ""} ${a.visible ? "" : "oculto"}" data-id="${a.id}" title="${esc(a.nombre)}">
+      <span class="color" style="background:${colorArchivo(a.id)}"></span>${esc(a.nombre)}${a.editado ? " ●" : ""}
+      <span class="tipo">${a.tipo === "listado" ? "listado" : ""}</span>
+    </div>`).join("") || `<div class="nota" style="padding:6px">Sin archivos</div>`;
+  nav.querySelectorAll(".tab").forEach(el => el.onclick = () => { S.activo = el.dataset.id; renderPanel(); renderTabs(); });
+}
+
+async function renderPanel() {
+  const p = $("#panel");
+  const a = archivo(S.activo);
+  if (!a) {
+    p.innerHTML = `<div class="nota" style="padding:20px">
+      <p>Subí libretas <b>.jxl</b> o <b>.rw5</b> (se pueden apilar varias: cada una es una pestaña y en el mapa se superponen),
+      listados de coordenadas (<b>.csv</b>, <b>.txt</b>, <b>.xlsx</b>) y transformaciones <b>.py</b> (el código que genera <code>nbks/helmert.py</code>).</p>
+      <p>Las opciones de generación son las mismas del comando <code>plano-y-direcciones dibujar</code>.</p></div>`;
+    return;
+  }
+  const sub = S.sub[a.id] || (a.tipo === "libreta" ? "estaciones" : "tabla");
+  const subs = a.tipo === "libreta" ? [["estaciones", "Estaciones"], ["tabla", "Tabla"], ["codigo", "Código"]] : [["tabla", "Tabla"]];
+  const cab = `<div class="barra">
+      <span class="sub">${subs.map(([k, n]) => `<button data-sub="${k}" class="${k === sub ? "activo" : ""}">${n}</button>`).join("")}</span>
+      <label title="Mostrar en el mapa y en el DXF"><input type="checkbox" id="cVisible" ${a.visible ? "checked" : ""}> en el DXF</label>
+      ${a.tipo === "libreta" ? `<button id="bDeshacer" ${a.deshacer ? "" : "disabled"} title="Deshacer la última edición del XML">Deshacer (${a.deshacer})</button>
+        <a class="btn" href="/api/archivos/${a.id}/jxl">Descargar JXL${a.editado ? " editado" : ""}</a>` : ""}
+      <button id="bQuitar" class="peligro" style="margin-left:auto">Quitar</button>
+    </div>`;
+  p.innerHTML = cab + `<div id="sub"></div>`;
+  p.querySelectorAll("[data-sub]").forEach(b => b.onclick = () => { S.sub[a.id] = b.dataset.sub; renderPanel(); });
+  $("#cVisible").onchange = e => intentar(async () => aplicarEstado(await api("POST", `/api/archivos/${a.id}/visible`, {visible: e.target.checked})));
+  $("#bQuitar").onclick = () => { if (confirm(`¿Quitar ${a.nombre} de la sesión?`)) intentar(async () => aplicarEstado(await api("DELETE", `/api/archivos/${a.id}`))); };
+  if ($("#bDeshacer")) $("#bDeshacer").onclick = () => intentar(async () => { await aplicarEstado(await api("POST", `/api/archivos/${a.id}/deshacer`)); toast("Deshecho"); });
+  const cont = $("#sub");
+  if (!cont) return;
+  if (sub === "estaciones") await renderEstaciones(a, cont);
+  else if (sub === "tabla") renderTabla(a, cont);
+  else await renderCodigo(a, cont);
+}
+
+// ---------------------------------------------------------------------------
+// tabla de puntos
+function renderTabla(a, cont) {
+  const pts = (S.vista?.puntos || []).filter(p => p.archivo_id === a.id);
+  const f = (S.filtro[a.id] || "").toLowerCase();
+  const filas = f ? pts.filter(p => [p.nombre, p.codigo, p.estacion, p.id, p.capa].some(x => String(x ?? "").toLowerCase().includes(f))) : pts;
+  const nsel = pts.filter(p => S.sel.has(p.clave)).length;
+  cont.innerHTML = `
+    <div class="barra">
+      <input id="fTabla" placeholder="filtrar por nombre, código, estación…" value="${esc(S.filtro[a.id] || "")}" style="flex:1;min-width:160px">
+      <button id="bSelTodo">Seleccionar ${f ? "filtrados" : "todos"}</button>
+      <span class="nota">${filas.length} de ${pts.length} · ${nsel} seleccionados</span>
+    </div>
+    ${a.tipo === "listado" && !pts.length ? `<p class="aviso">Este listado no se está dibujando: marcalo en Opciones del DXF → <code>--csv</code>.</p>` : ""}
+    <div class="tabla-scroll" style="max-height:calc(100vh - 190px)"><table>
+      <thead><tr><th></th><th>${a.tipo === "listado" ? "grupo" : "estación"}</th><th>ID</th><th>nombre</th><th>código</th><th>capa</th>
+        <th class="num">E</th><th class="num">N</th><th class="num">Z</th></tr></thead>
+      <tbody>${filas.map(p => `<tr class="click ${S.sel.has(p.clave) ? "sel" : ""} ${S.info === p.clave ? "activa" : ""}" data-k="${esc(p.clave)}">
+        <td><input type="checkbox" ${S.sel.has(p.clave) ? "checked" : ""}></td><td>${esc(p.estacion)}</td><td>${esc(p.id || "")}</td>
+        <td>${esc(p.nombre)}</td><td>${esc(p.codigo)}</td><td>${esc(p.capa)}${p.clasificacion === "BackSight" ? " (BS)" : ""}</td>
+        <td class="num">${fmt(p.E)}</td><td class="num">${fmt(p.N)}</td><td class="num">${fmt(p.Z)}</td></tr>`).join("")}</tbody>
+    </table></div>`;
+  const inp = $("#fTabla");
+  inp.oninput = () => { S.filtro[a.id] = inp.value; const pos = inp.selectionStart; renderTabla(a, cont); const i2 = $("#fTabla"); i2.focus(); i2.setSelectionRange(pos, pos); };
+  $("#bSelTodo").onclick = () => { filas.forEach(p => S.sel.add(p.clave)); selCambio(); };
+  cont.querySelectorAll("tbody tr").forEach(tr => tr.onclick = e => {
+    const k = tr.dataset.k;
+    if (e.target.type === "checkbox") { e.target.checked ? S.sel.add(k) : S.sel.delete(k); S.info = k; selCambio(); return; }
+    if (e.ctrlKey || e.metaKey) S.sel.has(k) ? S.sel.delete(k) : S.sel.add(k);
+    else { S.sel.clear(); S.sel.add(k); }
+    S.info = k; selCambio(); mapa.centrarEn(k);
+  });
+  const act = cont.querySelector("tr.activa");
+  if (act && S._scrollTabla) { act.scrollIntoView({block: "center"}); S._scrollTabla = false; }
+}
+
+// ---------------------------------------------------------------------------
+// código
+async function renderCodigo(a, cont) {
+  if (S.editandoXml === a.id) {
+    const d = await cachear("xml", a.id, `/api/archivos/${a.id}/xml`);
+    cont.innerHTML = `<div class="barra"><b>Editando el XML</b><span class="nota">se valida al guardar; se puede deshacer</span>
+      <span style="margin-left:auto"></span><button id="bXmlCancelar">Cancelar</button><button id="bXmlGuardar" class="primario">Guardar y regenerar</button></div>
+      <textarea class="editor-xml" spellcheck="false"></textarea>`;
+    const ta = cont.querySelector("textarea"); if (!ta) return; ta.value = d.texto;
+    $("#bXmlCancelar").onclick = () => { S.editandoXml = null; renderPanel(); };
+    $("#bXmlGuardar").onclick = () => intentar(async () => {
+      const r = await api("PUT", `/api/archivos/${a.id}/xml`, ta.value, true);
+      S.editandoXml = null; await aplicarEstado(r); toast("XML guardado");
+    });
+    return;
+  }
+  cont.innerHTML = `<div class="barra"><span class="nota">${a.nombre.toLowerCase().endsWith(".rw5") ? "RW5 traducido a JobXML. " : ""}Clic en un PointRecord para seleccionar el punto.</span>
+    <span style="margin-left:auto"></span><button id="bXmlEditar">Editar XML</button></div>
+    <div class="codigo"><div class="cargando nota" style="padding:10px">cargando…</div></div>`;
+  $("#bXmlEditar").onclick = () => { S.editandoXml = a.id; renderPanel(); };
+  const d = await cachear("xml", a.id, `/api/archivos/${a.id}/xml`);
+  if (S.activo !== a.id || (S.sub[a.id] || "estaciones") !== "codigo") return;
+  const lineas = d.texto.split("\n");
+  const box = cont.querySelector(".codigo");
+  if (!box || !box.isConnected) return;
+  box.innerHTML = `<pre class="numeros">${lineas.map((_, i) => i + 1).join("\n")}</pre>
+    <div class="texto"><pre></pre></div>`;
+  box.querySelector(".texto pre").textContent = d.texto;
+  const regs = d.registros;              // [linea, ID, tag, nombre]
+  const rango = i => [regs[i][0], i + 1 < regs.length ? regs[i + 1][0] - 1 : lineas.length];
+  const LH = 18, PAD = 4;
+  const txt = box.querySelector(".texto");
+  const marca = (i, cls) => { const [l0, l1] = rango(i); const m = document.createElement("div"); m.className = "marca " + cls;
+    m.style.top = (PAD + (l0 - 1) * LH) + "px"; m.style.height = ((l1 - l0 + 1) * LH) + "px"; txt.appendChild(m); return m; };
+  const idxLinea = l => { let lo = 0, hi = regs.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (regs[m][0] <= l) { r = m; lo = m + 1; } else hi = m - 1; } return r; };
+  // resaltar los seleccionados de este archivo
+  const idsSel = new Set([...S.sel].filter(k => k.startsWith(a.id + ":")).map(k => k.slice(a.id.length + 1)));
+  let primera = null;
+  regs.forEach((r, i) => { if (r[2] === "PointRecord" && idsSel.has(r[1])) { const m = marca(i, "sel"); if (S.info === `${a.id}:${r[1]}` || !primera) primera = m; } });
+  if (primera && S._scrollCodigo) { box.scrollTop = primera.offsetTop - 80; S._scrollCodigo = false; }
+  let hover = null;
+  txt.onmousemove = e => {
+    const l = Math.floor((e.clientY - txt.getBoundingClientRect().top - PAD) / LH) + 1;
+    const i = idxLinea(l);
+    if (hover) hover.remove(); hover = i >= 0 && regs[i][2] === "PointRecord" ? marca(i, "hover") : null;
+    txt.title = i >= 0 ? `${regs[i][2]} ${regs[i][1]} ${regs[i][3]}` : "";
+  };
+  txt.onclick = e => {
+    if (getSelection().toString()) return;
+    const l = Math.floor((e.clientY - txt.getBoundingClientRect().top - PAD) / LH) + 1;
+    const i = idxLinea(l);
+    if (i < 0 || regs[i][2] !== "PointRecord") return;
+    const k = `${a.id}:${regs[i][1]}`;
+    if (!porClave().has(k)) { toast(`El registro ${regs[i][1]} (${regs[i][3]}) no tiene coordenadas calculadas`, true); return; }
+    if (e.ctrlKey || e.metaKey) S.sel.has(k) ? S.sel.delete(k) : S.sel.add(k); else { S.sel.clear(); S.sel.add(k); }
+    S.info = k; const st = box.scrollTop; selCambio(); mapa.centrarEn(k);
+    requestAnimationFrame(() => { const b = $(".codigo"); if (b) b.scrollTop = st; });
+  };
+}
+
+// ---------------------------------------------------------------------------
+// estaciones y vinculación
+const etq = o => o ? `<span class="etq ${o}">${o}</span>` : `<span class="etq">—</span>`;
+
+async function renderEstaciones(a, cont) {
+  cont.innerHTML = `<div class="nota">cargando…</div>`;
+  const est = await cachear("est", a.id, `/api/archivos/${a.id}/estaciones`);
+  if (S.activo !== a.id || !cont.isConnected) return;
+  let sid = S.estSel[a.id];
+  if (!est.find(e => e.station_id === sid)) sid = S.estSel[a.id] = est[0]?.station_id;
+  const e = est.find(x => x.station_id === sid);
+  cont.innerHTML = `
+    <div class="tabla-scroll" style="max-height:34vh"><table>
+      <thead><tr><th>estación</th><th>orientación</th><th>origen est.</th><th class="num">E</th><th class="num">N</th><th class="num">Z</th>
+        <th>origen or.</th><th>azimut</th><th class="num">h.i.</th><th class="num">pts</th></tr></thead>
+      <tbody>${est.map(x => `<tr class="click ${x.station_id === sid ? "activa" : ""}" data-sid="${esc(x.station_id)}">
+        <td><b>${esc(x.nombre)}</b></td><td>${esc(x.orientacion)}</td><td>${etq(x.origen_estacion)}</td>
+        <td class="num">${fmt(x.coord_estacion?.[0])}</td><td class="num">${fmt(x.coord_estacion?.[1])}</td><td class="num">${fmt(x.coord_estacion?.[2])}</td>
+        <td>${etq(x.origen_orientacion)}</td><td>${esc(x.azimut_dms || "")}</td><td class="num">${fmt(x.altura_instrumento)}</td><td class="num">${x.puntos}</td></tr>`).join("")}</tbody>
+    </table></div>
+    <p class="nota">Prioridad de coordenadas: <span class="etq forzado">forzado</span> (--fijar) &gt; <span class="etq ingresado">ingresado</span> (cargado en la colectora)
+      &gt; <span class="etq recalculado">recalculado</span> &gt; <span class="etq calculado">calculado</span> (Reductions).</p>
+    <div id="detEst"></div>`;
+  cont.querySelectorAll("tbody tr").forEach(tr => tr.onclick = () => { S.estSel[a.id] = tr.dataset.sid; S.vinc = null; renderPanel(); });
+  if (e) renderDetalleEstacion(a, e, $("#detEst"));
+}
+
+function renderDetalleEstacion(a, e, cont) {
+  const cargada = e.estacion_cargada, orCargada = e.orientacion_cargada;
+  const base = cargada || e.coord_estacion || [null, null, null];
+  const v = S.vinc && S.vinc.aid === a.id && S.vinc.sid === e.station_id ? S.vinc
+    : (S.vinc = {aid: a.id, sid: e.station_id, fuentes: ["estaciones", "archivos", "listados"], comunes: null, marcados: new Set(),
+                 metodo: "helmert", modo: "2D-rigida", usar_dir: true, usar_dist: true, sigma_dir: 3, sigma_dist_mm: 2, resultado: null});
+  v.est = e;
+  cont.innerHTML = `
+  <div class="caja">
+    <h3>Estación ${esc(e.nombre)} → ${esc(e.orientacion || "?")}</h3>
+    ${e.compartidos.length ? `<p class="aviso">${esc(e.compartidos.join(", "))} también ${e.compartidos.length > 1 ? "los usan" : "lo usa"} otra estación: reescribirlos los mueve para todas.</p>` : ""}
+    <h4>Editar en el JXL</h4>
+    ${cargada ? "" : `<p class="aviso">La estación no es un punto cargado (sin Grid): no hay coordenadas que reescribir en el XML.
+       Se puede fijar con la opción <code>--fijar</code> (no cambia la orientación).</p>`}
+    <div class="grid">
+      <label>E<input type="number" step="0.001" id="eE" value="${base[0] ?? ""}"></label>
+      <label>N<input type="number" step="0.001" id="eN" value="${base[1] ?? ""}"></label>
+      <label>Z<input type="number" step="0.001" id="eZ" value="${base[2] ?? ""}"></label>
+      <label>Azimut a ${esc(e.orientacion || "la orientación")} [°]<input type="number" step="0.0001" id="eAz" value="${e.azimut ?? ""}" ${orCargada ? "" : "disabled"}></label>
+    </div>
+    <div class="barra" style="margin-top:8px">
+      <label><input type="checkbox" id="eMantener" ${orCargada ? "" : "checked disabled"}> mantener el azimut (trasladar la orientación)</label>
+      <button id="bFijarXml" class="primario" ${cargada ? "" : "disabled"}>Reescribir en el JXL</button>
+      <button id="bFijarOpc" title="Agrega NOMBRE=E,N,Z a --fijar">Usar como --fijar</button>
+    </div>
+    <p class="nota">Reescribe los puntos cargados ${esc(e.nombre)}${orCargada ? " y " + esc(e.orientacion) : ""} (como <code>fijar_estacion</code> del ejemplo de vinculación)
+      y recalcula todo. Cargados hoy: ${esc(e.nombre)} = ${cargada ? cargada.map(x => fmt(x)).join(", ") : "—"}${orCargada ? ` · ${esc(e.orientacion)} = ${orCargada.map(x => fmt(x)).join(", ")}` : ""}.
+      Lectura a la orientación: ${fmt(e.lectura_orientacion, 4)}°.</p>
+  </div>
+  <div class="caja">
+    <h3>Vincular / reorientar con puntos comunes</h3>
+    <div class="barra">
+      <span class="nota">Referencia:</span>
+      ${[["estaciones", "otras estaciones de este archivo"], ["archivos", "otros archivos"], ["listados", "listados"]].map(([k, n]) =>
+        `<label><input type="checkbox" class="vFuente" value="${k}" ${v.fuentes.includes(k) ? "checked" : ""}> ${n}</label>`).join("")}
+      <button id="bComunes">Buscar comunes</button>
+    </div>
+    <div id="vComunes"></div>
+  </div>`;
+  const num = id => $(id).value;
+  $("#bFijarXml").onclick = () => intentar(async () => {
+    const r = await api("POST", `/api/archivos/${a.id}/estaciones/${encodeURIComponent(e.station_id)}/fijar`,
+      {E: num("#eE"), N: num("#eN"), Z: num("#eZ"), azimut: $("#eMantener").checked ? null : num("#eAz")});
+    S.vinc = null; await aplicarEstado(r.estado);
+    toast("Reescrito: " + r.cambios.map(c => c.punto).join(", ") + (r.avisos.length ? " · " + r.avisos.join(" ") : ""));
+  });
+  $("#bFijarOpc").onclick = () => intentar(async () => {
+    const lista = (S.estado.opciones.fijar || []).filter(x => !x.startsWith(e.nombre + "="));
+    lista.push(`${e.nombre}=${num("#eE")},${num("#eN")},${num("#eZ") || 0}`);
+    await aplicarEstado(await api("PUT", "/api/opciones", {fijar: lista})); toast(`--fijar ${lista.at(-1)}`);
+  });
+  cont.querySelectorAll(".vFuente").forEach(c => c.onchange = () => { v.fuentes = [...cont.querySelectorAll(".vFuente:checked")].map(x => x.value); });
+  $("#bComunes").onclick = () => intentar(async () => {
+    v.comunes = await api("POST", `/api/archivos/${a.id}/estaciones/${encodeURIComponent(e.station_id)}/comunes`, {fuentes: v.fuentes});
+    v.marcados = new Set(v.comunes.map(c => c.punto)); v.resultado = null; renderComunes(a, e, v);
+  });
+  if (v.comunes) renderComunes(a, e, v);
+}
+
+function renderComunes(a, e, v) {
+  const cont = $("#vComunes");
+  if (!cont) return;
+  if (!v.comunes.length) { cont.innerHTML = `<p class="aviso">No hay puntos medidos desde ${esc(e.nombre)} que estén también en la referencia.</p>`; return; }
+  const nombresSel = new Set([...S.sel].map(k => porClave().get(k)?.nombre).filter(Boolean));
+  const r = v.resultado;
+  cont.innerHTML = `
+    <div class="barra"><button id="vTodos" class="chico">todos</button><button id="vNinguno" class="chico">ninguno</button>
+      <button id="vMapa" class="chico" title="Marcar sólo los que están seleccionados en el mapa / la tabla">sólo los seleccionados en el mapa (${nombresSel.size})</button>
+      <span class="nota">${v.marcados.size} de ${v.comunes.length} entran al ajuste</span></div>
+    ${v.comunes.some(c => c.dispersion > 0.05) ? `<p class="aviso">Hay puntos cuya referencia mezcla fuentes que no coinciden (dispersión en rojo):
+      probablemente otro archivo tiene una estación sin vincular. Destildá esa fuente o esos puntos.</p>` : ""}
+    <div class="tabla-scroll" style="max-height:30vh"><table>
+      <thead><tr><th></th><th>punto</th><th class="num">E estación</th><th class="num">N estación</th><th class="num">E ref.</th><th class="num">N ref.</th><th class="num">dif. planta</th><th class="num" title="mayor distancia entre las fuentes que se promedian">dispersión ref.</th><th>referencia</th></tr></thead>
+      <tbody>${v.comunes.map(c => `<tr class="click ${v.marcados.has(c.punto) ? "" : "nota"}" data-p="${esc(c.punto)}">
+        <td><input type="checkbox" ${v.marcados.has(c.punto) ? "checked" : ""}></td><td><b>${esc(c.punto)}</b></td>
+        <td class="num">${fmt(c.E)}</td><td class="num">${fmt(c.N)}</td><td class="num">${fmt(c.E_ref)}</td><td class="num">${fmt(c.N_ref)}</td>
+        <td class="num">${fmt(c.dif_planta)}</td><td class="num ${c.dispersion > 0.05 ? "error" : ""}">${fmt(c.dispersion)}</td><td class="nota">${esc(c.origen.join(", "))}</td></tr>`).join("")}</tbody></table></div>
+    <div class="barra" style="margin-top:8px">
+      <label><input type="radio" name="vMet" value="helmert" ${v.metodo === "helmert" ? "checked" : ""}> Helmert</label>
+      <select id="vModo" ${v.metodo === "helmert" ? "" : "disabled"}>
+        ${[["2D-rigida", "2D rígida (giro, escala 1)"], ["2D", "2D (giro + escala)"], ["3D-rigida", "3D rígida"], ["3D", "3D (7 parámetros)"], ["traslacion", "sólo traslación"]]
+          .map(([k, n]) => `<option value="${k}" ${v.modo === k ? "selected" : ""}>${n}</option>`).join("")}</select>
+      <label style="margin-left:10px"><input type="radio" name="vMet" value="reseccion" ${v.metodo === "reseccion" ? "checked" : ""}> Resección (maqueta)</label>
+    </div>
+    ${v.metodo === "reseccion" ? `<div class="barra">
+      <label><input type="checkbox" id="vDir" ${v.usar_dir ? "checked" : ""}> direcciones</label>
+      <label><input type="checkbox" id="vDist" ${v.usar_dist ? "checked" : ""}> distancias</label>
+      <label class="campo">σ dirección [″]<input type="number" id="vSd" step="0.5" value="${v.sigma_dir}" style="width:80px"></label>
+      <label class="campo">σ distancia [mm]<input type="number" id="vSs" step="0.5" value="${v.sigma_dist_mm}" style="width:80px"></label></div>` : ""}
+    <div class="barra"><button id="vCalcular">Calcular</button>
+      <button id="vAplicar" class="primario" ${r && !r.aplicado ? "" : "disabled"}>Aplicar al JXL y regenerar</button>
+      <span class="nota">Calcular no modifica nada.</span></div>
+    ${r ? `<pre class="resumen">${esc(r.resumen)}</pre>
+      <p>Estación ${esc(e.nombre)}: <b>E ${fmt(r.E)} · N ${fmt(r.N)} · Z ${fmt(r.Z)}</b> · azimut a ${esc(e.orientacion)}: <b>${esc(r.azimut_dms)}</b>
+        ${r.aplicado ? `<span class="etq recalculado">aplicado</span>` : ""}</p>
+      <table style="width:auto"><thead><tr><th>punto</th>${r.metodo === "helmert" ? `<th class="num">dE mm</th><th class="num">dN mm</th><th class="num">dZ mm</th>` : `<th>obs.</th><th class="num">residuo</th>`}</tr></thead>
+        <tbody>${r.residuos.map(x => r.metodo === "helmert"
+          ? `<tr><td>${esc(x.punto)}</td><td class="num">${fmt(x.dE_mm, 1)}</td><td class="num">${fmt(x.dN_mm, 1)}</td><td class="num">${fmt(x.dZ_mm, 1)}</td></tr>`
+          : `<tr><td>${esc(x.punto)}</td><td>${x.tipo}</td><td class="num">${fmt(x.residuo, 1)} ${x.unidad}</td></tr>`).join("")}</tbody></table>
+      <h4>Cambios en el XML</h4>
+      <table style="width:auto"><thead><tr><th>punto cargado</th><th class="num">antes E, N, Z</th><th class="num">después E, N, Z</th></tr></thead>
+        <tbody>${r.cambios.map(c => `<tr><td>${esc(c.punto)}</td><td class="num">${c.antes.map(x => fmt(x)).join(", ")}</td><td class="num">${c.despues.map(x => fmt(x)).join(", ")}</td></tr>`).join("")}</tbody></table>
+      ${r.avisos.map(x => `<p class="aviso">${esc(x)}</p>`).join("")}` : ""}`;
+  cont.querySelectorAll("tbody tr[data-p]").forEach(tr => tr.onclick = ev => {
+    const p = tr.dataset.p; v.marcados.has(p) ? v.marcados.delete(p) : v.marcados.add(p); v.resultado = null; renderComunes(a, e, v);
+  });
+  $("#vTodos").onclick = () => { v.marcados = new Set(v.comunes.map(c => c.punto)); v.resultado = null; renderComunes(a, e, v); };
+  $("#vNinguno").onclick = () => { v.marcados.clear(); v.resultado = null; renderComunes(a, e, v); };
+  $("#vMapa").onclick = () => { v.marcados = new Set(v.comunes.map(c => c.punto).filter(p => nombresSel.has(p))); v.resultado = null; renderComunes(a, e, v); };
+  cont.querySelectorAll("input[name=vMet]").forEach(x => x.onchange = () => { v.metodo = x.value; v.resultado = null; renderComunes(a, e, v); });
+  $("#vModo").onchange = ev => { v.modo = ev.target.value; v.resultado = null; };
+  const leer = () => { if ($("#vDir")) { v.usar_dir = $("#vDir").checked; v.usar_dist = $("#vDist").checked; v.sigma_dir = +$("#vSd").value; v.sigma_dist_mm = +$("#vSs").value; } };
+  const pedir = aplicar => ({puntos: [...v.marcados], metodo: v.metodo, modo: v.modo, aplicar, fuentes: v.fuentes,
+    usar_direcciones: v.usar_dir, usar_distancias: v.usar_dist, sigma_dir: v.sigma_dir, sigma_dist_mm: v.sigma_dist_mm});
+  const url = `/api/archivos/${a.id}/estaciones/${encodeURIComponent(e.station_id)}/vincular`;
+  $("#vCalcular").onclick = () => intentar(async () => { leer(); v.resultado = await api("POST", url, pedir(false)); renderComunes(a, e, v); });
+  $("#vAplicar").onclick = () => intentar(async () => {
+    leer(); const r2 = await api("POST", url, pedir(true));
+    v.resultado = r2; await aplicarEstado(r2.estado);
+    v.comunes = await api("POST", `/api/archivos/${a.id}/estaciones/${encodeURIComponent(e.station_id)}/comunes`, {fuentes: v.fuentes});
+    if ($("#vComunes")) renderComunes(a, v.est, v);
+    toast(`Estación ${e.nombre} vinculada; se puede deshacer`);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// opciones
+async function abrirOpciones() {
+  S.desc = S.desc || await api("GET", "/api/opciones/descripcion");
+  const o = S.estado.opciones;
+  const listados = archivos().filter(a => a.tipo === "listado");
+  const transf = archivos().filter(a => a.tipo === "transformacion");
+  const campo = d => {
+    const v = o[d.dest];
+    switch (d.tipo) {
+      case "flag": return `<label><input type="checkbox" data-dest="${d.dest}" ${v ? "checked" : ""}> activar</label>`;
+      case "numero": return `<input type="number" step="${d.entero ? 1 : "any"}" data-dest="${d.dest}" value="${v ?? ""}" placeholder="default">`;
+      case "opcion": return `<select data-dest="${d.dest}">${d.choices.map(c => `<option ${String(v) === c ? "selected" : ""}>${c}</option>`).join("")}</select>`;
+      case "lista": return `<textarea rows="2" data-dest="${d.dest}" placeholder="${esc(d.metavar || "")} (uno por línea)" style="width:100%">${esc((v || []).join("\n"))}</textarea>`;
+      case "listados": return listados.length ? listados.map(l => `<label><input type="checkbox" data-lista="${d.dest}" value="${l.id}" ${(v || []).includes(l.id) ? "checked" : ""}> ${esc(l.nombre)}</label>`).join("<br>")
+                                              : `<span class="nota">no hay listados cargados (subí un .csv / .txt / .xlsx)</span>`;
+      case "transformacion": return `<div class="barra"><select data-dest="transformacion"><option value="">(ninguna)</option>
+          ${transf.map(t => `<option value="${t.id}" ${v === t.id ? "selected" : ""}>${esc(t.nombre)}</option>`).join("")}</select>
+          <input data-dest="transformacion_funcion" placeholder="FUNCION (opcional)" value="${esc(o.transformacion_funcion || "")}" style="width:160px"></div>
+          <details><summary class="nota">pegar código (p.ej. el que genera nbks/helmert.py)</summary>
+          <textarea id="tCodigo" rows="8" style="width:100%" placeholder="def helmert_a_b(e, n, z=None): ..."></textarea>
+          <div class="barra"><input id="tNombre" placeholder="nombre.py" value="transformacion.py"><button id="tAgregar">Agregar transformación</button></div></details>`;
+      default: return `<input data-dest="${d.dest}" value="${esc(v ?? "")}" placeholder="${esc(d.metavar || "")}">`;
+    }
+  };
+  $("#opcCuerpo").innerHTML = S.desc.map(g => `<fieldset><legend>${esc(g.titulo)}</legend>
+      ${g.opciones.map(d => `<div class="op"><div><div class="nom">${esc(d.opcion)}</div></div>
+        <div>${campo(d)}<div class="ayuda">${esc(d.ayuda)}</div></div></div>`).join("")}</fieldset>`).join("")
+    + `<p class="nota">Línea de comando equivalente (para una libreta):</p><div class="cli" id="cliEq"></div>`;
+  $("#cliEq").textContent = lineaComando(o);
+  if ($("#tAgregar")) $("#tAgregar").onclick = () => intentar(async () => {
+    const r = await api("POST", "/api/transformacion", {codigo: $("#tCodigo").value, nombre: $("#tNombre").value});
+    await aplicarEstado(r); toast("Transformación agregada"); abrirOpciones();
+  });
+  if (!$("#dlgOpc").open) $("#dlgOpc").showModal();
+}
+function leerOpciones() {
+  const out = {};
+  $("#opcCuerpo").querySelectorAll("[data-dest]").forEach(el => {
+    out[el.dataset.dest] = el.type === "checkbox" ? el.checked : el.value;
+  });
+  S.desc.forEach(g => g.opciones.filter(d => d.tipo === "listados").forEach(d => {
+    out[d.dest] = [...$("#opcCuerpo").querySelectorAll(`[data-lista="${d.dest}"]:checked`)].map(x => x.value);
+  }));
+  return out;
+}
+function lineaComando(o) {
+  const q = s => /^[\w.,=:/+-]+$/.test(s) ? s : `'${String(s).replace(/'/g, "'\\''")}'`;
+  const nombre = id => archivo(id)?.nombre || id;
+  const lib = archivos().find(a => a.tipo === "libreta");
+  const partes = ["plano-y-direcciones", "dibujar", lib ? q(lib.nombre) : "LIBRETA"];
+  for (const g of S.desc || []) for (const d of g.opciones) {
+    const v = o[d.dest];
+    if (d.tipo === "flag") { if (v) partes.push(d.opcion); }
+    else if (d.tipo === "lista") (v || []).forEach(x => partes.push(d.opcion, q(x)));
+    else if (d.tipo === "listados") (v || []).forEach(x => partes.push(d.opcion, q(nombre(x))));
+    else if (d.tipo === "transformacion") { if (v) partes.push(d.opcion, q(nombre(v) + (o.transformacion_funcion ? ":" + o.transformacion_funcion : ""))); }
+    else if (v != null && v !== "" && v !== d.default) partes.push(d.opcion, q(v));
+  }
+  return partes.join(" ");
+}
+$("#bOpc").onclick = () => intentar(abrirOpciones);
+$("#bOpcCancelar").onclick = () => $("#dlgOpc").close();
+$("#bOpcAplicar").onclick = () => intentar(async () => {
+  const r = await api("PUT", "/api/opciones", leerOpciones());
+  await aplicarEstado(r);
+  if (r.error) toast(r.error, true); else { toast("DXF regenerado"); $("#dlgOpc").close(); }
+});
+
+// ---------------------------------------------------------------------------
+// selección, info, líneas
+function selCambio() {
+  renderSel(); mapa.dibujar(); renderInfo();
+  const a = archivo(S.activo);
+  if (a) { const sub = S.sub[a.id] || (a.tipo === "libreta" ? "estaciones" : "tabla");
+    if (!$("#sub")) return;
+    if (sub === "tabla") renderTabla(a, $("#sub"));
+    else if (sub === "codigo" && S.editandoXml !== a.id) renderCodigo(a, $("#sub"));
+    else if (sub === "estaciones" && S.vinc?.comunes && S.vinc.aid === a.id && $("#vComunes")) renderComunes(a, S.vinc.est, S.vinc); }
+}
+function renderSel() {
+  const n = S.sel.size;
+  $("#selTxt").textContent = n ? `${n} seleccionado${n > 1 ? "s" : ""}` : "sin selección";
+  $("#bRegresion").disabled = n < 2;
+}
+function renderInfo() {
+  const box = $("#info"), p = S.info && porClave().get(S.info);
+  $("#ayudaMapa").hidden = !!p;
+  if (!p) { box.hidden = true; return; }
+  box.hidden = false;
+  box.innerHTML = `<div class="barra" style="margin-bottom:4px"><span class="color" style="width:10px;height:10px;border-radius:50%;background:${colorArchivo(p.archivo_id)}"></span>
+      <b>${esc(p.nombre)}</b> <span class="nota">${esc(p.codigo || "")}</span><button class="chico" id="iCerrar" style="margin-left:auto">×</button></div>
+    <table><tr><td class="nota">archivo</td><td><b>${esc(p.archivo)}</b></td></tr>
+      <tr><td class="nota">${p.tipo === "Coordinates" ? "grupo" : "estación"}</td><td>${esc(p.estacion || "")}${p.id ? ` · registro ${esc(p.id)}` : ""}</td></tr>
+      <tr><td class="nota">capa</td><td>${esc(p.capa)} · ${esc(p.tipo || "")}${p.clasificacion === "BackSight" ? " · BackSight" : ""}</td></tr>
+      <tr><td class="nota">E N Z</td><td class="num" style="text-align:left">${fmt(p.E)}  ${fmt(p.N)}  ${fmt(p.Z)}</td></tr></table>
+    <div class="barra" style="margin:6px 0 0"><button class="chico" id="iTabla">ver en la tabla</button>
+      ${p.id && archivo(p.archivo_id)?.tipo === "libreta" ? `<button class="chico" id="iCodigo">ver en el código</button>` : ""}
+      ${p.station_id ? `<button class="chico" id="iEst">estación</button>` : ""}</div>`;
+  $("#iCerrar").onclick = () => { S.info = null; renderInfo(); mapa.dibujar(); };
+  $("#iTabla").onclick = () => { S.activo = p.archivo_id; S.sub[p.archivo_id] = "tabla"; S._scrollTabla = true; renderTabs(); renderPanel(); };
+  if ($("#iCodigo")) $("#iCodigo").onclick = () => { S.activo = p.archivo_id; S.sub[p.archivo_id] = "codigo"; S._scrollCodigo = true; S.editandoXml = null; renderTabs(); renderPanel(); };
+  if ($("#iEst")) $("#iEst").onclick = () => { S.activo = p.archivo_id; S.sub[p.archivo_id] = "estaciones"; S.estSel[p.archivo_id] = p.station_id; S.vinc = null; renderTabs(); renderPanel(); };
+}
+function renderLineas() {
+  const ls = S.estado?.lineas || [], ops = S.estado?.operaciones || [];
+  $("#bLineas").textContent = `Líneas (${ls.length + ops.length}) ▾`;
+  $("#lineasPanel").innerHTML = (ls.length ? `<table><thead><tr><th>línea</th><th>capa</th><th class="num">pts</th><th class="num">largo</th><th>azimut</th><th class="num">rms mm</th><th class="num">máx mm</th><th></th></tr></thead>
+    <tbody>${ls.map(l => `<tr><td><b>${esc(l.nombre)}</b> <span class="nota">${l.metodo === "ortogonal" ? "ort." : "N(E)"}</span></td><td>${esc(l.capa)}</td><td class="num">${l.n}</td>
+      <td class="num">${fmt(l.largo)}</td><td>${esc(l.azimut_dms || "")}</td><td class="num">${fmt(l.rms_mm, 1)}</td><td class="num">${fmt(l.max_mm, 1)}</td>
+      <td><button class="chico" data-sel="${l.id}">puntos</button> <button class="chico peligro" data-del="${l.id}">quitar</button>${l.error ? `<span class="error"> ${esc(l.error)}</span>` : ""}</td></tr>`).join("")}</tbody></table>`
+    : `<span class="nota">Seleccioná dos o más puntos y usá «Línea de regresión…». Las líneas van al DXF en su propia capa.</span>`)
+    + (ops.length ? `<table style="margin-top:8px"><thead><tr><th>operación</th><th>rectas</th><th class="num">E</th><th class="num">N</th><th class="num">Z</th><th class="num">dZ mm</th><th></th></tr></thead>
+    <tbody>${ops.map(o => `<tr><td><b>${esc(o.nombre)}</b> <span class="nota">${o.tipo}</span></td><td class="nota">${esc(nombreRecta(o.a))} → ${esc(nombreRecta(o.b))}</td>
+      <td class="num">${fmt(o.E)}</td><td class="num">${fmt(o.N)}</td><td class="num">${fmt(o.punto?.[2])}</td><td class="num">${fmt(o.dZ_mm, 1)}</td>
+      <td><button class="chico peligro" data-delop="${o.id}">quitar</button>${o.error ? `<span class="error"> ${esc(o.error)}</span>` : ""}</td></tr>`).join("")}</tbody></table>`
+      : `<p class="nota" style="margin:8px 0 0">«Extender» y «Esquina»: elegí dos rectas en el mapa (direcciones o regresiones). Se recalculan solas si algo cambia.</p>`);
+  $("#lineasPanel").querySelectorAll("[data-delop]").forEach(b => b.onclick = () => intentar(async () => aplicarEstado(await api("DELETE", "/api/operaciones/" + b.dataset.delop))));
+  $("#lineasPanel").querySelectorAll("[data-del]").forEach(b => b.onclick = () => intentar(async () => aplicarEstado(await api("DELETE", "/api/lineas/" + b.dataset.del))));
+  $("#lineasPanel").querySelectorAll("[data-sel]").forEach(b => b.onclick = () => {
+    const l = ls.find(x => x.id === b.dataset.sel); S.sel = new Set(l.claves.filter(k => porClave().has(k))); selCambio();
+  });
+}
+const nombreRecta = ref => (S.vista?.rectas || []).find(r => r.ref === ref)?.nombre || ref.replace(/^\w+:/, "");
+function setModo(tipo) {
+  S.modo = !tipo || S.modo?.tipo === tipo ? null : {tipo, a: null};
+  renderModo(); mapa.dibujar();
+}
+function renderModo() {
+  $("#bExtender").classList.toggle("modo", S.modo?.tipo === "extender");
+  $("#bEsquina").classList.toggle("modo", S.modo?.tipo === "esquina");
+  const t = $("#modoTxt");
+  t.hidden = !S.modo;
+  if (!S.modo) return;
+  t.textContent = S.modo.tipo === "extender"
+    ? (S.modo.a ? `Extender ${nombreRecta(S.modo.a)} hasta… (clic en la otra recta; Esc cancela)` : "Extender: clic en la recta a estirar (Esc cancela)")
+    : (S.modo.a ? `Esquina ${nombreRecta(S.modo.a)} con… (clic en la otra recta; Esc cancela)` : "Esquina: clic en la primera recta (Esc cancela)");
+}
+async function elegirRecta(r) {
+  if (!S.modo.a) { S.modo.a = r.ref; renderModo(); mapa.dibujar(); return; }
+  if (r.ref === S.modo.a) return;
+  const {tipo, a} = S.modo;
+  let nombre = null;
+  if (tipo === "esquina") nombre = prompt("Nombre de la esquina (va al DXF, capa ESQUINAS):", "") ;
+  if (nombre === null && tipo === "esquina") return;
+  await intentar(async () => {
+    const res = await api("POST", "/api/operaciones", {tipo, a, b: r.ref, nombre});
+    S.modo = null; renderModo(); await aplicarEstado(res);
+    const o = res.nueva;
+    toast(`${o.nombre}: E ${fmt(o.E)} N ${fmt(o.N)}` + (o.dZ_mm != null ? ` · dZ entre rectas ${fmt(o.dZ_mm, 1)} mm` : ""));
+  });
+}
+$("#bExtender").onclick = () => setModo("extender");
+$("#bEsquina").onclick = () => setModo("esquina");
+addEventListener("keydown", e => { if (e.key === "Escape" && S.modo) setModo(null); });
+$("#bLimpiar").onclick = () => { S.sel.clear(); selCambio(); };
+$("#bLineas").onclick = () => { $("#lineasPanel").hidden = !$("#lineasPanel").hidden; };
+$("#bRegresion").onclick = () => {
+  const ps = [...S.sel].map(k => porClave().get(k)).filter(Boolean);
+  const archs = [...new Set(ps.map(p => p.archivo))];
+  $("#regTxt").textContent = `${ps.length} puntos (${ps.slice(0, 8).map(p => p.nombre).join(", ")}${ps.length > 8 ? "…" : ""}) de ${archs.join(", ")}.`;
+  $("#dlgReg").showModal();
+};
+$("#bRegCancelar").onclick = () => $("#dlgReg").close();
+$("#bRegOk").onclick = () => intentar(async () => {
+  const r = await api("POST", "/api/lineas", {claves: [...S.sel], metodo: $("#regMetodo").value, capa: $("#regCapa").value, nombre: $("#regNombre").value || null});
+  $("#dlgReg").close(); $("#regNombre").value = ""; await aplicarEstado(r);
+  const l = r.lineas.at(-1); toast(`Línea ${l.nombre}: largo ${fmt(l.largo)} m, rms ${fmt(l.rms_mm, 1)} mm`);
+  $("#lineasPanel").hidden = false;
+});
+
+// ---------------------------------------------------------------------------
+// mapa (dibuja las entidades del DXF generado)
+const mapa = (() => {
+  const cv = $("#mapa"), ctx = cv.getContext("2d");
+  const M = {cx: 0, cy: 0, k: 1, W: 0, H: 0, listo: false};
+  let arr = null, caja = null, hover = null, hoverRecta = null;
+  const w2s = (x, y) => [M.W / 2 + (x - M.cx) * M.k, M.H / 2 - (y - M.cy) * M.k];
+  const s2w = (px, py) => [M.cx + (px - M.W / 2) / M.k, M.cy - (py - M.H / 2) / M.k];
+  function tam() {
+    const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+    M.W = r.width; M.H = r.height; cv.width = r.width * dpr; cv.height = r.height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); dibujar();
+  }
+  function encuadrar() {
+    const xs = [], ys = [];
+    for (const p of S.vista?.puntos || []) { xs.push(p.E); ys.push(p.N); }
+    for (const e of S.vista?.entidades || []) if (e[0] === "l") { xs.push(e[1], e[3]); ys.push(e[2], e[4]); }
+    if (!xs.length || !M.W || !M.H) return;
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    M.cx = (x0 + x1) / 2; M.cy = (y0 + y1) / 2;
+    M.k = Math.min(M.W / Math.max(x1 - x0, 1), M.H / Math.max(y1 - y0, 1)) * 0.85;
+    M.listo = true; dibujar();
+  }
+  function centrarEn(k) {
+    const p = porClave().get(k); if (!p) return;
+    const [sx, sy] = w2s(p.E, p.N);
+    if (sx < 40 || sy < 60 || sx > M.W - 40 || sy > M.H - 40) { M.cx = p.E; M.cy = p.N; }
+    dibujar();
+  }
+  const visible = capa => !S.capasOcultas.has(capa);
+  function dibujar() {
+    ctx.clearRect(0, 0, M.W, M.H);
+    const v = S.vista; $("#vacio").hidden = !!(v && v.entidades.length);
+    if (!v) return;
+    if (!M.listo && v.puntos.length) { encuadrar(); return; }
+    const dentro = (x, y, m = 20) => x > -m && y > -m && x < M.W + m && y < M.H + m;
+    // líneas
+    ctx.lineWidth = 1;
+    for (const e of v.entidades) {
+      if (e[0] !== "l" || !visible(e[5])) continue;
+      const reg = !e[6], ext = e[5] === "REL_DIR_EXTENDIDAS";
+      ctx.strokeStyle = ext ? "#7c3aed" : reg ? "#d03030" : colorArchivo(e[6]); ctx.lineWidth = reg ? 2 : 1;
+      ctx.globalAlpha = reg ? 1 : 0.7;
+      if (ext) ctx.setLineDash([6, 3]);
+      const [a, b] = [w2s(e[1], e[2]), w2s(e[3], e[4])];
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.globalAlpha = 1;
+    // modo extender / esquina: direcciones prolongadas (para poder elegirlas) y rectas resaltadas
+    if (S.modo) for (const r of S.vista.rectas || []) {
+      if (r.archivo_id && !archivo(r.archivo_id)?.visible) continue;
+      const [a, b] = segPantalla(r);
+      if (r.tipo === "dirección") {
+        ctx.strokeStyle = colorArchivo(r.archivo_id); ctx.lineWidth = 1; ctx.globalAlpha = .35; ctx.setLineDash([2, 4]);
+        ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+      }
+    }
+    if (S.modo) for (const r of S.vista.rectas || []) {
+      const elegida = r.ref === S.modo.a, bajo = hoverRecta && r.ref === hoverRecta.ref;
+      if (!elegida && !bajo) continue;
+      const [a, b] = segPantalla(r);
+      ctx.strokeStyle = elegida ? "#f59e0b" : "#1f5f8b"; ctx.lineWidth = 5; ctx.globalAlpha = .6;
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.globalAlpha = 1;
+      if (bajo) { ctx.font = "12px system-ui"; ctx.fillStyle = "#1f5f8b"; ctx.fillText(r.nombre, (a[0] + b[0]) / 2 + 8, (a[1] + b[1]) / 2 - 8); }
+    }
+    // puntos
+    for (const e of v.entidades) {
+      if (e[0] !== "p" || !visible(e[3])) continue;
+      const [x, y] = w2s(e[1], e[2]); if (!dentro(x, y)) continue;
+      ctx.fillStyle = colorArchivo(e[4]);
+      if (e[3] === "ESQUINAS") { ctx.strokeStyle = "#7c3aed"; ctx.lineWidth = 2; ctx.strokeRect(x - 4, y - 4, 8, 8); continue; }
+      if (e[3].startsWith("GNSS")) { ctx.beginPath(); ctx.moveTo(x, y - 4); ctx.lineTo(x + 3.5, y + 2.5); ctx.lineTo(x - 3.5, y + 2.5); ctx.fill(); }
+      else if (e[3].startsWith("REL_LAS")) ctx.fillRect(x - 1.5, y - 1.5, 3, 3);
+      else { ctx.beginPath(); ctx.arc(x, y, 2.6, 0, 6.3); ctx.fill(); }
+    }
+    // estaciones
+    ctx.lineWidth = 1.5;
+    for (const p of v.puntos) {
+      if (p.capa !== "ESTACION") continue;
+      const [x, y] = w2s(p.E, p.N); if (!dentro(x, y)) continue;
+      ctx.strokeStyle = colorArchivo(p.archivo_id);
+      ctx.beginPath(); ctx.moveTo(x, y - 8); ctx.lineTo(x + 7, y + 5); ctx.lineTo(x - 7, y + 5); ctx.closePath(); ctx.stroke();
+    }
+    // textos (en pantalla se corren según la capa para que se lean; en el DXF están en el punto)
+    if ($("#cTextos").checked) {
+      const ts = v.entidades.filter(e => e[0] === "t" && visible(e[6]));
+      const vis = ts.filter(e => { const [x, y] = w2s(e[1], e[2]); return dentro(x, y, 0); });
+      if (vis.length < 900) {
+        ctx.font = "11px system-ui, sans-serif"; ctx.textBaseline = "alphabetic";
+        const ocupado = new Set();          // no encimar rótulos: una celda de pantalla por rótulo
+        for (const e of vis) {
+          const [x, y] = w2s(e[1], e[2]);
+          const c = e[6].endsWith("COTAS") ? [5, 14] : e[6].endsWith("CODIGOS") ? [5, -14] : [5, -4];
+          const celda = `${Math.round((x + c[0]) / 22)},${Math.round((y + c[1]) / 11)}`;
+          if (ocupado.has(celda)) continue;
+          ocupado.add(celda);
+          ctx.fillStyle = e[6].endsWith("TEXTOS") ? "#222" : "#777";
+          ctx.fillText(e[3], x + c[0], y + c[1]);
+        }
+      }
+    }
+    // selección
+    ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 2.5;
+    for (const k of S.sel) { const p = porClave().get(k); if (!p) continue; const [x, y] = w2s(p.E, p.N);
+      ctx.beginPath(); ctx.arc(x, y, 7, 0, 6.3); ctx.stroke(); }
+    const pi = S.info && porClave().get(S.info);
+    if (pi) { const [x, y] = w2s(pi.E, pi.N); ctx.strokeStyle = "#111"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, 11, 0, 6.3); ctx.stroke(); }
+    if (hover) { const [x, y] = w2s(hover.E, hover.N); ctx.font = "12px system-ui"; const t = `${hover.nombre} · ${hover.archivo}`;
+      const w = ctx.measureText(t).width; ctx.fillStyle = "#fffffff0"; ctx.fillRect(x + 10, y - 26, w + 10, 18);
+      ctx.strokeStyle = "#ccc"; ctx.lineWidth = 1; ctx.strokeRect(x + 10, y - 26, w + 10, 18); ctx.fillStyle = "#111"; ctx.fillText(t, x + 15, y - 13); }
+    if (caja) { ctx.strokeStyle = "#1f5f8b"; ctx.setLineDash([4, 3]); ctx.lineWidth = 1; ctx.strokeRect(caja[0], caja[1], caja[2] - caja[0], caja[3] - caja[1]); ctx.setLineDash([]); }
+    // escala
+    const m = 120 / M.k, paso = Math.pow(10, Math.floor(Math.log10(m))), L = m / paso >= 5 ? 5 * paso : m / paso >= 2 ? 2 * paso : paso;
+    ctx.strokeStyle = "#333"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(12, M.H - 34); ctx.lineTo(12 + L * M.k, M.H - 34); ctx.stroke();
+    ctx.fillStyle = "#333"; ctx.font = "11px system-ui"; ctx.fillText(`${L >= 1 ? L : L.toPrecision(1)} m`, 12, M.H - 40);
+  }
+  function masCercano(px, py, rad = 9) {
+    let mejor = null, d2 = rad * rad;
+    for (const p of S.vista?.puntos || []) {
+      if (!archivo(p.archivo_id)?.visible) continue;
+      const [x, y] = w2s(p.E, p.N), d = (x - px) ** 2 + (y - py) ** 2;
+      if (d < d2) { d2 = d; mejor = p; }
+    }
+    return mejor;
+  }
+  // en pantalla una dirección mide 1 m: se prolonga (al menos 400 px) para verla y elegirla
+  function segPantalla(r) {
+    const a = w2s(...r.p0), b = w2s(...r.p1);
+    if (r.tipo !== "dirección") return [a, b];
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L >= 400 || L < 1e-9) return [a, b];
+    return [a, [a[0] + (b[0] - a[0]) * 400 / L, a[1] + (b[1] - a[1]) * 400 / L]];
+  }
+  function rectaCercana(px, py, rad = 8) {
+    let mejor = null, dm = rad;
+    for (const r of S.vista?.rectas || []) {
+      if (r.archivo_id && !archivo(r.archivo_id)?.visible) continue;
+      const [[ax, ay], [bx, by]] = segPantalla(r);
+      const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+      const t = L2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L2)) : 0;
+      const d = Math.hypot(px - ax - t * dx, py - ay - t * dy);
+      if (d < dm) { dm = d; mejor = r; }
+    }
+    return mejor;
+  }
+  const pos = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  cv.addEventListener("mousedown", e => { const [x, y] = pos(e); arr = {x, y, cx: M.cx, cy: M.cy, mov: false, caja: e.shiftKey}; });
+  addEventListener("mousemove", e => {
+    if (!arr) {
+      if (e.target !== cv) return;
+      const [x, y] = pos(e);
+      if (S.modo) { const r = rectaCercana(x, y); if (r !== hoverRecta) { hoverRecta = r; hover = null; dibujar(); } return; }
+      const h = masCercano(x, y); if (h !== hover) { hover = h; dibujar(); } return;
+    }
+    const [x, y] = pos(e);
+    if (Math.abs(x - arr.x) + Math.abs(y - arr.y) > 3) arr.mov = true;
+    if (!arr.mov) return;
+    if (arr.caja) caja = [Math.min(arr.x, x), Math.min(arr.y, y), Math.max(arr.x, x), Math.max(arr.y, y)];
+    else { M.cx = arr.cx - (x - arr.x) / M.k; M.cy = arr.cy + (y - arr.y) / M.k; }
+    dibujar();
+  });
+  addEventListener("mouseup", e => {
+    if (!arr) return;
+    const [x, y] = pos(e), a = arr; arr = null;
+    if (a.caja && caja) {
+      for (const p of S.vista?.puntos || []) { const [sx, sy] = w2s(p.E, p.N);
+        if (sx >= caja[0] && sx <= caja[2] && sy >= caja[1] && sy <= caja[3] && archivo(p.archivo_id)?.visible) S.sel.add(p.clave); }
+      caja = null; selCambio(); return;
+    }
+    if (a.mov || e.target !== cv) return;
+    if (S.modo) {
+      const r = rectaCercana(x, y);
+      if (r) elegirRecta(r); else toast("Ahí no hay ninguna recta: acercate o probá más cerca de la línea");
+      return;
+    }
+    const p = masCercano(x, y);
+    if (!p) { if (!(e.ctrlKey || e.metaKey)) { S.sel.clear(); S.info = null; selCambio(); } return; }
+    if (e.ctrlKey || e.metaKey) S.sel.has(p.clave) ? S.sel.delete(p.clave) : S.sel.add(p.clave);
+    else { S.sel.clear(); S.sel.add(p.clave); }
+    S.info = p.clave; S._scrollTabla = true; S._scrollCodigo = true; selCambio();
+  });
+  cv.addEventListener("wheel", e => {
+    e.preventDefault();
+    const [x, y] = pos(e), [wx, wy] = s2w(x, y), f = Math.exp(-e.deltaY * 0.0015);
+    M.k *= f; M.cx = wx - (x - M.W / 2) / M.k; M.cy = wy + (y - M.H / 2) / M.k; dibujar();
+  }, {passive: false});
+  new ResizeObserver(tam).observe(cv);
+  return {dibujar, encuadrar, centrarEn, w2s, segPantalla};
+})();
+
+$("#bEncuadrar").onclick = () => mapa.encuadrar();
+$("#cTextos").onchange = () => mapa.dibujar();
+$("#bCapas").onclick = () => { $("#capas").hidden = !$("#capas").hidden; renderCapas(); };
+function renderCapas() {
+  const capas = [...new Set((S.vista?.entidades || []).map(e => e[0] === "l" ? e[5] : e[0] === "t" ? e[6] : e[3]))].sort();
+  $("#capas").innerHTML = capas.map(c => `<label><input type="checkbox" value="${esc(c)}" ${S.capasOcultas.has(c) ? "" : "checked"}> ${esc(c)}</label>`).join("") || `<span class="nota">sin capas</span>`;
+  $("#capas").querySelectorAll("input").forEach(i => i.onchange = () => { i.checked ? S.capasOcultas.delete(i.value) : S.capasOcultas.add(i.value); mapa.dibujar(); });
+}
+
+// divisor
+(() => { const d = $("#divisor"); let on = false;
+  d.onmousedown = e => { on = true; e.preventDefault(); };
+  addEventListener("mousemove", e => { if (on) $("#izq").style.width = Math.max(320, Math.min(innerWidth - 240, e.clientX)) + "px"; });
+  addEventListener("mouseup", () => on = false); })();
+
+function renderTodo() {
+  renderEstado(); renderTabs(); renderPanel(); renderSel(); renderInfo(); renderLineas(); renderModo();
+  if (!$("#capas").hidden) renderCapas();
+  mapa.dibujar();
+}
+
+window.mapa = mapa;
+intentar(async () => { await recargar(); mapa.encuadrar(); });
+</script>
+</body>
+</html>
