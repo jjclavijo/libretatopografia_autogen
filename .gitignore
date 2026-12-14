@@ -3,3 +3,5 @@ __pycache__/
 .venv/
 __marimo__/
 nbks/salida/
+*.dxf
+!src/plano_y_direcciones/data/ini.dxf
