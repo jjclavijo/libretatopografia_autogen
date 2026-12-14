@@ -19,6 +19,9 @@ era un proyecto aparte (`rw5_to_jobxml`) y ahora es `lectores/rw5/`.
 
 ## Cómo levantarlo en una sesión nueva
 
+**Repo**: https://github.com/jjclavijo/libretatopografia_autogen (rama
+`main`). Clonarlo es lo más directo; trae historial y todos los datos.
+
 El código está en el proyecto bajo `topo/` (misma estructura que el repo).
 Si Javier adjunta el zip del repo, usar eso (trae historial git y todos los
 datos de prueba). Si no, recrear los archivos de `topo/` en disco respetando
@@ -66,12 +69,13 @@ uv run marimo edit nbks/rw5_gnss.py
 | `lectores/__init__.py` | `cargar_libreta(ruta)` → `(FieldBook, Reductions)` para `.jxl` / `.rw5`; `cargar_puntos(ruta)` → `{nombre: (E, N, Z)}` de libreta o listado (por nombre o código, promediando). |
 | `lectores/coordenadas.py` | Listados CSV / TXT / Excel: columnas por alias o por `orden` (`PNEZD`...), coma decimal, columna de instrumento → capa, `coordenadas_a_estado`, `parse_equivalencias`. |
 | `lectores/rw5/` | RW5 → JobXML (`rw5_a_jobxml`, `leer`). |
-| `cli.py` | `plano-y-direcciones dibujar|calcular|csv|rw5-a-jxl`, y `rw5-a-jxl`. |
+| `cli.py` | `plano-y-direcciones` con `dibujar`, `calcular`, `csv`, `rw5-a-jxl` (y `rw5-a-jxl` suelto). La ayuda (`--help`) explica recálculo, capas y opciones; `dibujar`/`calcular` tienen filtros por código, `--sin-direcciones`, `--transformacion ARCHIVO.py[:FUNCION]` (el código de `helmert.py`), y `dibujar`/`csv` alto de texto y decimales. Tests en `tests/test_cli.py`. |
 | `csv_2_dxf.py`, `gen_test.py` | Viejos, ver pendientes. |
 
 Notebooks en `nbks/`: `rw5_gnss.py` (libreta + GNSS: fijar estaciones,
 control, transformar, exportar) y `helmert.py` (widget de Helmert entre dos
-archivos que devuelve el código de la función). `el_ejemplo.py` es viejo.
+archivos que devuelve el código de la función). (`el_ejemplo.py`, viejo y con
+datos faltantes, se sacó del repo; sigue en el historial.)
 
 `estacion_desvinculada.py` es un notebook-documento con el ejemplo de tres
 estaciones: E3 se plantó con coordenadas y orientación supuestas (puntos

@@ -3,6 +3,29 @@
 Reprocesa libretas de estación total (JobXML de Survey Pro / Trimble, o RW5 de
 Carlson SurvCE) recalculando todos los puntos desde las lecturas, y genera DXF.
 
+## Instalación
+
+Hace falta [uv](https://docs.astral.sh/uv/). Él se encarga de Python (≥ 3.14)
+y de las dependencias:
+
+```sh
+git clone https://github.com/jjclavijo/libretatopografia_autogen
+cd libretatopografia_autogen
+uv sync
+uv run plano-y-direcciones --help            # ayuda general
+uv run plano-y-direcciones dibujar --help    # opciones de recálculo y DXF
+uv run pytest                                # tests
+```
+
+Para tener el comando disponible fuera de la carpeta:
+`uv tool install .` (después, `plano-y-direcciones ...` directamente).
+
+Prueba rápida con los datos de ejemplo:
+
+```sh
+uv run plano-y-direcciones dibujar tests/datos/tres_estaciones.jxl -o prueba.dxf
+```
+
 ## Uso
 
 ```sh
@@ -20,7 +43,15 @@ uv run plano-y-direcciones dibujar campo.jxl --csv gnss.csv              # todo 
 uv run plano-y-direcciones dibujar campo.rw5 --fijar-csv gnss.csv --equivalencia ET1=1 --equivalencia ET2=2
 uv run plano-y-direcciones csv gnss.csv --capa prisma --forzar-capa      # capas de estación total
 uv run plano-y-direcciones calcular campo.rw5 --csv gnss.csv -o todo.csv # libreta + GNSS a CSV
+
+# Filtros, transformación y estilo (todo al final, después de recalcular)
+uv run plano-y-direcciones dibujar campo.jxl --codigos BORDE,ARBOL --sin-direcciones
+uv run plano-y-direcciones dibujar campo.jxl --transformacion helmert_dia2_a_dia1.py [--inversa]
+uv run plano-y-direcciones dibujar campo.jxl --alto-texto 0.1 --decimales 2
 ```
+
+`--transformacion` toma un archivo `.py` con una función `f(e, n, z)`; sirve
+tal cual el código que genera `nbks/helmert.py`.
 
 ## Notebooks (marimo)
 
@@ -30,8 +61,8 @@ uv run marimo edit nbks/helmert.py     # Helmert entre dos archivos -> código p
 uv run marimo run nbks/estacion_desvinculada.py   # ejemplo: vincular una estación y corregir el JXL
 ```
 
-Los dos arrancan con los datos de ejemplo de `tests/datos` (el GNSS es
-sintético, ver `tests/datos/LEEME.md`).
+Los tres arrancan con los datos de ejemplo de `tests/datos` (sintéticos, ver
+`tests/datos/LEEME.md` y `tests/datos/generar_tres_estaciones.py`).
 
 - **`rw5_gnss.py`**: carga una libreta y un listado GNSS; las coordenadas GNSS
   de las estaciones y orientaciones (con equivalencias de nombres si hace
@@ -42,6 +73,11 @@ sintético, ver `tests/datos/LEEME.md`).
   comunes por nombre o código (con equivalencias y promediando mediciones
   repetidas), se marcan en una tabla los que entran al ajuste (el resto es
   control), residuos con gráfico, y el código de la función para copiar.
+- **`estacion_desvinculada.py`**: documento con un ejemplo de tres estaciones
+  donde la tercera se plantó con coordenadas supuestas; se vincula con un
+  Helmert sobre puntos comunes, se corrigen sus puntos cargados en el JXL y se
+  verifica contra la verdad (incluye direcciones sin distancia y una maqueta
+  de resección con pesos).
 
 ### Listados de coordenadas
 
